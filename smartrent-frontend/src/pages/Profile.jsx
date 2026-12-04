@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Pencil, Trash2, ExternalLink, PlusSquare, Building, MapPin, Loader2 } from 'lucide-react';
-import { getStoredUser, getStoredToken } from '../utils/authStorage';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Pencil, Trash2, ExternalLink, PlusSquare, Building, MapPin, Loader2, ArrowLeftRight } from 'lucide-react';
+import { getStoredUser, getStoredToken, setStoredUser, clearStoredAuth } from '../utils/authStorage';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const Profile = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [user, setUser] = useState({});
   const [myListings, setMyListings] = useState([]);
   const [loadingListings, setLoadingListings] = useState(false);
@@ -18,6 +19,8 @@ const Profile = () => {
     bedrooms: 1
   });
   const [message, setMessage] = useState('');
+  const [switchingRole, setSwitchingRole] = useState(false);
+  const [roleMessage, setRoleMessage] = useState({ type: '', text: '' });
 
   useEffect(() => {
     const localUser = getStoredUser();
@@ -91,7 +94,7 @@ const Profile = () => {
       });
       const data = await res.json();
       if (data.success) {
-        localStorage.setItem('user', JSON.stringify(data.data.user));
+        setStoredUser(data.data.user);
         setUser(data.data.user);
         setMessage('Preferences updated successfully!');
       }
@@ -100,13 +103,98 @@ const Profile = () => {
     }
   };
 
+  const handleSwitchRole = async () => {
+    if (user.role !== 'renter' && user.role !== 'owner') return;
+    const targetRole = user.role === 'owner' ? 'renter' : 'owner';
+    const token = getStoredToken();
+    setSwitchingRole(true);
+    setRoleMessage({ type: '', text: '' });
+
+    try {
+      const res = await fetch(`${API_BASE}/users/role`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ role: targetRole })
+      });
+      const data = await res.json();
+      if (res.status === 401 || data.message?.toLowerCase().includes('jwt expired')) {
+        clearStoredAuth();
+        navigate('/login');
+        return;
+      }
+      if (data.success && data.data?.user) {
+        const updatedUser = data.data.user;
+        setStoredUser(updatedUser);
+        setUser(updatedUser);
+        setRoleMessage({
+          type: 'success',
+          text: `Switched account role to ${updatedUser.role}.`
+        });
+        if (updatedUser.role === 'owner' && updatedUser._id) {
+          fetchMyListings(updatedUser._id);
+        } else {
+          setMyListings([]);
+        }
+      } else {
+        setRoleMessage({
+          type: 'error',
+          text: data.message || 'Failed to switch role'
+        });
+      }
+    } catch (err) {
+      console.error('Role switch error:', err);
+      setRoleMessage({
+        type: 'error',
+        text: 'Server error while switching role'
+      });
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
+
   const isOwnerOrAdmin = user.role === 'owner' || user.role === 'admin';
+  const canSwitchRole = user.role === 'renter' || user.role === 'owner';
+  const nextRoleLabel = user.role === 'owner' ? 'Renter' : 'Owner';
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-12">
       {/* Account Info */}
       <div className="surface p-6 sm:p-8">
-        <h2 className="text-xl font-semibold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>User profile</h2>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <h2 className="text-xl font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>User profile</h2>
+          {canSwitchRole && (
+            <button
+              type="button"
+              onClick={handleSwitchRole}
+              disabled={switchingRole}
+              className="btn btn-secondary btn-sm self-start sm:self-auto flex items-center gap-1.5"
+            >
+              {switchingRole ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+              )}
+              {switchingRole ? `Switching to ${nextRoleLabel}…` : `Switch to ${nextRoleLabel}`}
+            </button>
+          )}
+        </div>
+
+        {roleMessage.text && (
+          <p
+            className="mb-4 text-xs p-2.5 rounded"
+            style={
+              roleMessage.type === 'error'
+                ? { background: 'var(--danger-soft, rgba(239,68,68,0.12))', color: 'var(--danger, #ef4444)' }
+                : { background: 'var(--success-soft)', color: 'var(--success)' }
+            }
+          >
+            {roleMessage.text}
+          </p>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm mb-6">
           <div>
             <span className="block text-xs" style={{ color: 'var(--ink-faint)' }}>Full name</span>

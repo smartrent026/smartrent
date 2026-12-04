@@ -41,8 +41,22 @@ export const setStoredAuth = (token, user) => {
     } else {
       localStorage.removeItem('user');
     }
+    window.dispatchEvent(new Event('auth-user-updated'));
   } catch (e) {
     console.warn('[authStorage] Failed to store auth:', e.message);
+  }
+};
+
+export const setStoredUser = (user) => {
+  try {
+    if (user && typeof user === 'object') {
+      localStorage.setItem('user', JSON.stringify(user));
+    } else {
+      localStorage.removeItem('user');
+    }
+    window.dispatchEvent(new Event('auth-user-updated'));
+  } catch (e) {
+    console.warn('[authStorage] Failed to store user:', e.message);
   }
 };
 
@@ -50,5 +64,6 @@ export const clearStoredAuth = () => {
   try {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    window.dispatchEvent(new Event('auth-user-updated'));
   } catch (_) {}
 };

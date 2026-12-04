@@ -41,4 +41,90 @@ describe('Profile Management Module (TC-18)', () => {
     expect(res.body.data.user.name).toBe('Imrah Khan');
     expect(res.body.data.user.address).toBe('Lahore, Pakistan');
   });
+
+  test('renter can switch role to owner', async () => {
+    const fakeUserDoc = {
+      _id: USER_ID,
+      role: 'renter',
+      name: 'Imrah',
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    User.findById.mockResolvedValue(fakeUserDoc);
+
+    const token = generateToken(USER_ID, 'renter');
+    const res = await request(app)
+      .patch('/api/users/role')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ role: 'owner' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(fakeUserDoc.save).toHaveBeenCalled();
+    expect(res.body.data.user.role).toBe('owner');
+  });
+
+  test('owner can switch role to renter', async () => {
+    const fakeUserDoc = {
+      _id: USER_ID,
+      role: 'owner',
+      name: 'Imrah',
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    User.findById.mockResolvedValue(fakeUserDoc);
+
+    const token = generateToken(USER_ID, 'owner');
+    const res = await request(app)
+      .patch('/api/users/role')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ role: 'renter' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(fakeUserDoc.save).toHaveBeenCalled();
+    expect(res.body.data.user.role).toBe('renter');
+  });
+
+  test('cannot switch role to admin', async () => {
+    const fakeUserDoc = {
+      _id: USER_ID,
+      role: 'renter',
+      name: 'Imrah',
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    User.findById.mockResolvedValue(fakeUserDoc);
+
+    const token = generateToken(USER_ID, 'renter');
+    const res = await request(app)
+      .patch('/api/users/role')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ role: 'admin' });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(fakeUserDoc.save).not.toHaveBeenCalled();
+  });
+
+  test('admin cannot switch role from profile', async () => {
+    const fakeUserDoc = {
+      _id: USER_ID,
+      role: 'admin',
+      name: 'Admin User',
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    User.findById.mockResolvedValue(fakeUserDoc);
+
+    const token = generateToken(USER_ID, 'admin');
+    const res = await request(app)
+      .patch('/api/users/role')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ role: 'renter' });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body.success).toBe(false);
+    expect(fakeUserDoc.save).not.toHaveBeenCalled();
+  });
 });

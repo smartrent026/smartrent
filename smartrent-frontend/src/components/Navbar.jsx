@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Sparkles, Bookmark, Calendar, MessageSquare, LogOut, PlusSquare, LayoutDashboard, Menu, X } from 'lucide-react';
 import NotificationCenter from './NotificationCenter';
@@ -9,6 +9,18 @@ const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [, setAuthVersion] = useState(0);
+
+  useEffect(() => {
+    const refreshAuth = () => setAuthVersion((v) => v + 1);
+    window.addEventListener('auth-user-updated', refreshAuth);
+    window.addEventListener('storage', refreshAuth);
+    return () => {
+      window.removeEventListener('auth-user-updated', refreshAuth);
+      window.removeEventListener('storage', refreshAuth);
+    };
+  }, []);
+
   const token = getStoredToken();
   const user = getStoredUser();
 
