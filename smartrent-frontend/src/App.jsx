@@ -19,6 +19,7 @@ import PropertyDetail from './pages/PropertyDetail';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import ErrorBoundary from './components/ErrorBoundary';
+import IdleLogoutHandler from './components/IdleLogoutHandler';
 import { getStoredToken, getStoredUser } from './utils/authStorage';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
@@ -42,6 +43,7 @@ const MainLayout = ({ children }) => {
 function App() {
   return (
     <Router>
+      <IdleLogoutHandler />
       <div className="app-shell flex flex-col justify-between font-sans min-h-screen">
         <Navbar />
         <MainLayout>

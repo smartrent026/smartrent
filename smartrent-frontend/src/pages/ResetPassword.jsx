@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Lock, Loader2, CheckCircle } from 'lucide-react';
+import { MAX_PASSWORD_BYTES, validateStrongPassword } from '../utils/passwordPolicy';
 
 const ResetPassword = () => {
   const { token } = useParams();
@@ -22,8 +23,9 @@ const ResetPassword = () => {
       return setError('Passwords do not match');
     }
 
-    if (password.length < 6) {
-      return setError('Password must be at least 6 characters long');
+    const passwordCheck = validateStrongPassword(password);
+    if (!passwordCheck.valid) {
+      return setError(passwordCheck.message);
     }
 
     setIsLoading(true);
@@ -98,6 +100,7 @@ const ResetPassword = () => {
                     <input
                       type="password"
                       required
+                      maxLength={MAX_PASSWORD_BYTES}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
@@ -117,6 +120,7 @@ const ResetPassword = () => {
                     <input
                       type="password"
                       required
+                      maxLength={MAX_PASSWORD_BYTES}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 dark:bg-gray-700 dark:border-gray-600 dark:text-white"

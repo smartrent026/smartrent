@@ -3,9 +3,17 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const sendEmail = require('../utils/sendEmail');
+const { validatePasswordLength, validateStrongPassword } = require('../utils/passwordValidator');
 
 // --- LOGIN SERVICE ---
 exports.loginUser = async (email, password) => {
+  const lengthCheck = validatePasswordLength(password);
+  if (!lengthCheck.valid) {
+    const error = new Error(lengthCheck.message);
+    error.statusCode = 400;
+    throw error;
+  }
+
   const cleanEmail = email ? email.toLowerCase().trim() : '';
 
   const user = await User.findOne({ email: cleanEmail });
@@ -44,6 +52,13 @@ exports.loginUser = async (email, password) => {
 
 // --- REGISTER SERVICE ---
 exports.registerUser = async (name, email, password, role) => {
+  const passwordCheck = validateStrongPassword(password);
+  if (!passwordCheck.valid) {
+    const error = new Error(passwordCheck.message);
+    error.statusCode = 400;
+    throw error;
+  }
+
   const cleanEmail = email ? email.toLowerCase().trim() : '';
 
   // 1. Check if user already exists
@@ -246,6 +261,13 @@ exports.forgotPassword = async (email) => {
 
 // --- RESET PASSWORD WITH OTP SERVICE ---
 exports.resetPasswordWithOtp = async (email, otp, newPassword) => {
+  const passwordCheck = validateStrongPassword(newPassword);
+  if (!passwordCheck.valid) {
+    const error = new Error(passwordCheck.message);
+    error.statusCode = 400;
+    throw error;
+  }
+
   const cleanEmail = email ? email.toLowerCase().trim() : '';
   const cleanOtp = otp ? otp.toString().trim() : '';
 
@@ -274,6 +296,13 @@ exports.resetPasswordWithOtp = async (email, otp, newPassword) => {
 
 // --- RESET PASSWORD (LEGACY TOKEN) SERVICE ---
 exports.resetPassword = async (resetToken, newPassword) => {
+  const passwordCheck = validateStrongPassword(newPassword);
+  if (!passwordCheck.valid) {
+    const error = new Error(passwordCheck.message);
+    error.statusCode = 400;
+    throw error;
+  }
+
   const user = await User.findOne({
     resetPasswordToken: resetToken,
     resetPasswordExpire: { $gt: Date.now() }

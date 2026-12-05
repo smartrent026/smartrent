@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Building2, Mail, Lock, Eye, EyeOff, KeyRound, ArrowLeft, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { setStoredAuth } from '../utils/authStorage';
+import { MAX_PASSWORD_BYTES } from '../utils/passwordPolicy';
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => location.state?.idleMessage || '');
   const [successMsg, setSuccessMsg] = useState('');
   const [showPass, setShowPass] = useState(false);
 
@@ -131,13 +133,13 @@ const Login = () => {
 
       <div className="surface relative z-10 w-full max-w-sm p-8 space-y-5">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="p-3 rounded-xl" style={{ background: 'var(--brand-soft)' }}>
-            {step === 'otp' ? (
+          {step === 'otp' ? (
+            <div className="p-3 rounded-xl" style={{ background: 'var(--brand-soft)' }}>
               <KeyRound className="w-7 h-7" style={{ color: 'var(--brand)' }} />
-            ) : (
-              <Building2 className="w-7 h-7" style={{ color: 'var(--brand)' }} />
-            )}
-          </div>
+            </div>
+          ) : (
+            <img src="/logo.png" alt="SmartRent.AI" className="w-14 h-14 rounded-xl object-contain" />
+          )}
           <h1 className="text-2xl font-semibold mt-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
             {step === 'otp' ? 'Verify Account' : 'Welcome back'}
           </h1>
@@ -239,6 +241,7 @@ const Login = () => {
                 <input
                   type={showPass ? 'text' : 'password'}
                   required
+                  maxLength={MAX_PASSWORD_BYTES}
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}

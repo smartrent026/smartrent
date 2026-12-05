@@ -70,12 +70,11 @@ const Navbar = () => {
       <div className="max-w-7xl mx-auto px-5 sm:px-6 py-3.5 flex justify-between items-center">
         {/* Brand Logo */}
         <Link to="/" className="flex items-center gap-2.5 group" onClick={() => setMobileOpen(false)}>
-          <span
-            className="w-9 h-9 rounded-lg flex items-center justify-center font-display font-bold text-base"
-            style={{ background: 'var(--brand)', color: 'var(--brand-ink)' }}
-          >
-            S
-          </span>
+          <img
+            src="/logo.png"
+            alt="SmartRent.AI"
+            className="w-9 h-9 rounded-lg object-contain transition-transform duration-200 group-hover:scale-105"
+          />
           <span className="text-lg font-bold tracking-tight" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
             SmartRent<span style={{ color: 'var(--brand)' }}>.AI</span>
           </span>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KeyRound, Mail, Lock, Eye, EyeOff, ArrowLeft, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { MAX_PASSWORD_BYTES, validateStrongPassword } from '../utils/passwordPolicy';
 
 const ForgotPassword = () => {
   const navigate = useNavigate();
@@ -75,8 +76,9 @@ const ForgotPassword = () => {
       return;
     }
 
-    if (!newPassword || newPassword.length < 6) {
-      setError('New password must be at least 6 characters long.');
+    const passwordCheck = validateStrongPassword(newPassword);
+    if (!passwordCheck.valid) {
+      setError(passwordCheck.message);
       return;
     }
 
@@ -240,7 +242,8 @@ const ForgotPassword = () => {
                 <input
                   type={showPass ? 'text' : 'password'}
                   required
-                  placeholder="At least 6 characters"
+                  maxLength={MAX_PASSWORD_BYTES}
+                  placeholder="Min 8 chars (A-z, 0-9, symbol)"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="input has-icon-both pl-10 pr-10"
@@ -264,6 +267,7 @@ const ForgotPassword = () => {
                 <input
                   type={showConfirm ? 'text' : 'password'}
                   required
+                  maxLength={MAX_PASSWORD_BYTES}
                   placeholder="Repeat new password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
+const { authRateLimiter } = require('../middlewares/rateLimiter');
+
+router.use(authRateLimiter);
 
 // Authentication Routes
 router.post('/register', authController.register);
