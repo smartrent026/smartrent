@@ -1,13 +1,86 @@
 const Property = require('../models/Property');
 const { calculateDemand, calculateLocationScore } = require('../utils/analyticsHelper');
 
-// 1. Get All Properties (with Search, Query Filters & Analytics)
+const EARTH_RADIUS_KM = 6378.1;
+
+function parseGeoFromBody(body) {
+  let lat = body.lat ?? body.latitude;
+  let lng = body.lng ?? body.longitude;
+
+  if ((lat === undefined || lng === undefined) && body.geo) {
+    try {
+      const parsed = typeof body.geo === 'string' ? JSON.parse(body.geo) : body.geo;
+      if (parsed && Array.isArray(parsed.coordinates) && parsed.coordinates.length === 2) {
+        lng = parsed.coordinates[0];
+        lat = parsed.coordinates[1];
+      }
+    } catch {
+      // Ignore malformed geo JSON
+    }
+  }
+
+  delete body.lat;
+  delete body.lng;
+  delete body.latitude;
+  delete body.longitude;
+  delete body.geo;
+
+  if (lat === undefined || lng === undefined || lat === '' || lng === '') {
+    return null;
+  }
+
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (
+    !Number.isFinite(latNum) ||
+    !Number.isFinite(lngNum) ||
+    latNum < -90 ||
+    latNum > 90 ||
+    lngNum < -180 ||
+    lngNum > 180
+  ) {
+    return null;
+  }
+
+  return { type: 'Point', coordinates: [lngNum, latNum] };
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// 1. Get All Properties (with Search, Radius Geo Filter, Query Filters & Analytics)
 exports.getAllProperties = async (req, res, next) => {
   try {
-    const { location, type, budget, maxPrice, minPrice, bedrooms, owner } = req.query;
+    const { location, type, budget, maxPrice, minPrice, bedrooms, owner, lat, lng, radius } = req.query;
     let query = {};
 
-    if (location && location.trim()) {
+    const latNum = lat !== undefined && lat !== '' ? Number(lat) : NaN;
+    const lngNum = lng !== undefined && lng !== '' ? Number(lng) : NaN;
+    const radiusKm = radius !== undefined && radius !== '' ? Number(radius) : 5;
+    const hasGeoFilter =
+      Number.isFinite(latNum) &&
+      Number.isFinite(lngNum) &&
+      latNum >= -90 &&
+      latNum <= 90 &&
+      lngNum >= -180 &&
+      lngNum <= 180 &&
+      Number.isFinite(radiusKm) &&
+      radiusKm > 0;
+
+    if (hasGeoFilter) {
+      query.geo = {
+        $geoWithin: {
+          $centerSphere: [[lngNum, latNum], radiusKm / EARTH_RADIUS_KM]
+        }
+      };
+    } else if (location && location.trim()) {
       query.location = { $regex: location.trim(), $options: 'i' };
     }
     if (type && type.trim()) {
@@ -50,12 +123,22 @@ exports.getAllProperties = async (req, res, next) => {
     const formattedProperties = properties.map(prop => {
       const demand = calculateDemand(prop.viewsCount || 0, prop.bookingsCount || 0);
       const locationAnalytics = calculateLocationScore(prop.location || '');
+      let distanceKm = null;
+      if (hasGeoFilter && Array.isArray(prop.geo?.coordinates) && prop.geo.coordinates.length === 2) {
+        const [propLng, propLat] = prop.geo.coordinates;
+        distanceKm = Number(haversineKm(latNum, lngNum, propLat, propLng).toFixed(2));
+      }
       return {
         ...prop._doc,
         demand,
-        locationAnalytics
+        locationAnalytics,
+        ...(distanceKm !== null ? { distanceKm } : {})
       };
     });
+
+    if (hasGeoFilter) {
+      formattedProperties.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    }
 
     res.status(200).json({
       success: true,
@@ -116,6 +199,11 @@ exports.createProperty = async (req, res, next) => {
       req.body.images = req.files.map(file => file.path);
     } else {
       req.body.images = [];
+    }
+
+    const geoPoint = parseGeoFromBody(req.body);
+    if (geoPoint) {
+      req.body.geo = geoPoint;
     }
 
     const newProperty = await Property.create(req.body);
@@ -180,6 +268,11 @@ exports.updateProperty = async (req, res, next) => {
     req.body.images = updatedImages;
     delete req.body.existingImages;
     delete req.body.owner;
+
+    const geoPoint = parseGeoFromBody(req.body);
+    if (geoPoint) {
+      req.body.geo = geoPoint;
+    }
 
     property = await Property.findByIdAndUpdate(req.params.id, req.body, {
       new: true,

@@ -25,6 +25,15 @@ const propertySchema = new mongoose.Schema(
       type: String,
       required: [true, 'Location is required']
     },
+    geo: {
+      type: {
+        type: String,
+        enum: ['Point']
+      },
+      coordinates: {
+        type: [Number] // [lng, lat]
+      }
+    },
     bedrooms: {
       type: Number,
       default: 1,
@@ -37,7 +46,7 @@ const propertySchema = new mongoose.Schema(
     },
     propertyType: {
       type: String,
-      enum: ['Apartment', 'Villa', 'House', 'Studio'],
+      enum: ['Apartment', 'Villa', 'House', 'Studio', 'Upper Portion', 'Lower Portion'],
       default: 'Apartment'
     },
     images: [
@@ -61,6 +70,8 @@ const propertySchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+propertySchema.index({ geo: '2dsphere' });
 
 const Property = mongoose.model('Property', propertySchema);
 module.exports = Property;

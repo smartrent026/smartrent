@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Pencil, Upload, X, Sparkles, ArrowLeft, Loader2 } from 'lucide-react';
 import { getStoredUser, getStoredToken } from '../utils/authStorage';
+import LocationPickerMap from '../components/LocationPickerMap';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -23,6 +24,7 @@ const EditProperty = () => {
   const [existingImages, setExistingImages] = useState([]);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [newPreviews, setNewPreviews] = useState([]);
+  const [coords, setCoords] = useState({ lat: null, lng: null });
 
   const [loadingProperty, setLoadingProperty] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,6 +62,12 @@ const EditProperty = () => {
             status: prop.status || 'Available'
           });
           setExistingImages(prop.images || []);
+          if (Array.isArray(prop.geo?.coordinates) && prop.geo.coordinates.length === 2) {
+            setCoords({
+              lng: Number(prop.geo.coordinates[0]),
+              lat: Number(prop.geo.coordinates[1])
+            });
+          }
         } else {
           setError('Property not found');
         }
@@ -156,6 +164,10 @@ const EditProperty = () => {
       Object.keys(formData).forEach(key => {
         bodyData.append(key, formData[key]);
       });
+      if (coords.lat !== null && coords.lng !== null) {
+        bodyData.append('lat', String(coords.lat));
+        bodyData.append('lng', String(coords.lng));
+      }
 
       // Send existing images that the user kept
       existingImages.forEach(img => {
@@ -306,6 +318,20 @@ const EditProperty = () => {
             </div>
           </div>
 
+          <div>
+            <label className="field-label">Pin exact location on map</label>
+            <LocationPickerMap
+              lat={coords.lat}
+              lng={coords.lng}
+              onChange={({ lat, lng, address }) => {
+                setCoords({ lat, lng });
+                if (address && !formData.location.trim()) {
+                  setFormData(prev => ({ ...prev, location: address }));
+                }
+              }}
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="field-label">Bedrooms</label>
@@ -340,6 +366,8 @@ const EditProperty = () => {
               >
                 <option value="Apartment">Apartment</option>
                 <option value="House">House</option>
+                <option value="Upper Portion">Upper Portion</option>
+                <option value="Lower Portion">Lower Portion</option>
                 <option value="Villa">Villa</option>
                 <option value="Studio">Studio</option>
               </select>

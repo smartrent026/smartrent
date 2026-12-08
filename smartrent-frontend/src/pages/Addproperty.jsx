@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PlusCircle, Upload, X, Sparkles } from 'lucide-react';
 import { getStoredToken } from '../utils/authStorage';
+import LocationPickerMap from '../components/LocationPickerMap';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -19,6 +20,7 @@ const AddProperty = () => {
 
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [previews, setPreviews] = useState([]);
+  const [coords, setCoords] = useState({ lat: null, lng: null });
   const [suggesting, setSuggesting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -94,6 +96,10 @@ const AddProperty = () => {
     const token = getStoredToken();
     const bodyData = new FormData();
     Object.keys(formData).forEach(key => bodyData.append(key, formData[key]));
+    if (coords.lat !== null && coords.lng !== null) {
+      bodyData.append('lat', String(coords.lat));
+      bodyData.append('lng', String(coords.lng));
+    }
     selectedFiles.forEach(file => bodyData.append('images', file));
     try {
       const res = await fetch(`${API_BASE}/properties`, {
@@ -205,6 +211,20 @@ const AddProperty = () => {
             </div>
           </div>
 
+          <div>
+            <label className="field-label">Pin exact location on map</label>
+            <LocationPickerMap
+              lat={coords.lat}
+              lng={coords.lng}
+              onChange={({ lat, lng, address }) => {
+                setCoords({ lat, lng });
+                if (address && !formData.location.trim()) {
+                  setFormData(prev => ({ ...prev, location: address }));
+                }
+              }}
+            />
+          </div>
+
           <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="field-label">Bedrooms</label>
@@ -235,6 +255,8 @@ const AddProperty = () => {
               >
                 <option value="Apartment">Apartment</option>
                 <option value="House">House</option>
+                <option value="Upper Portion">Upper Portion</option>
+                <option value="Lower Portion">Lower Portion</option>
                 <option value="Villa">Villa</option>
                 <option value="Studio">Studio</option>
               </select>

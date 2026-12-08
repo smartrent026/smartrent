@@ -241,6 +241,8 @@ const Profile = () => {
               >
                 <option value="Apartment">Apartment</option>
                 <option value="House">House</option>
+                <option value="Upper Portion">Upper Portion</option>
+                <option value="Lower Portion">Lower Portion</option>
                 <option value="Villa">Villa</option>
                 <option value="Studio">Studio</option>
               </select>

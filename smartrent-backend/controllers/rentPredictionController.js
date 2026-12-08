@@ -21,6 +21,8 @@ exports.predictRent = async (req, res, next) => {
     const typeMultiplier = {
       Apartment: 1.0,
       Studio: 0.75,
+      'Upper Portion': 0.95,
+      'Lower Portion': 1.05,
       House: 1.3,
       Villa: 1.8
     }[propertyType] || 1.0;

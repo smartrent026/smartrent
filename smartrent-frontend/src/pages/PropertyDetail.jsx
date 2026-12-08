@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import PropertyAnalyticsBadge from '../components/PropertyAnalyticsBadge';
 import BookmarkButton from '../components/BookmarkButton';
+import PropertyMiniMap from '../components/PropertyMiniMap';
 import { getStoredUser, getStoredToken } from '../utils/authStorage';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
@@ -403,6 +404,15 @@ const PropertyDetail = () => {
             <p className="leading-relaxed whitespace-pre-line" style={{ color: 'var(--ink-soft)' }}>
               {property.description}
             </p>
+          </div>
+
+          <div className="mt-6">
+            <PropertyMiniMap
+              lat={Array.isArray(property.geo?.coordinates) ? property.geo.coordinates[1] : null}
+              lng={Array.isArray(property.geo?.coordinates) ? property.geo.coordinates[0] : null}
+              title={property.title}
+              location={property.location}
+            />
           </div>
 
           {property.owner && property.owner.name && (

@@ -116,7 +116,7 @@ JSON Schema:
   "budget": number or null (maximum rent budget in PKR, e.g. 50k->50000, 1 lakh->100000, پچاس ہزار->50000),
   "minBudget": number or null,
   "bedrooms": number or null,
-  "propertyTypes": array of strings ["Apartment", "House", "Villa", "Studio"] or null,
+  "propertyTypes": array of strings ["Apartment", "House", "Villa", "Studio", "Upper Portion", "Lower Portion"] or null,
   "wantsCheap": boolean,
   "wantsLuxury": boolean,
   "language": "ur" | "roman_urdu" | "en"
