@@ -8,6 +8,7 @@ router.use(authRateLimiter);
 // Authentication Routes
 router.post('/register', authController.register);
 router.post('/login', authController.login);
+router.post('/google', authController.googleAuth);
 router.post('/resend-otp', authController.resendOTP);
 router.post('/verify-email', authController.verifyEmail);
 router.post('/forgot-password', authController.forgotPassword);

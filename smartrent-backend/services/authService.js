@@ -31,6 +31,12 @@ exports.loginUser = async (email, password) => {
     throw error;
   }
 
+  if (!user.password) {
+    const error = new Error('This account uses Google Sign-In. Please click "Continue with Google".');
+    error.statusCode = 400;
+    throw error;
+  }
+
   const isMatch = await bcrypt.compare(password, user.password);
   if (!isMatch) {
     const error = new Error('Invalid email or password');
@@ -47,6 +53,113 @@ exports.loginUser = async (email, password) => {
   return {
     token,
     user: { _id: user._id, name: user.name, email: user.email, role: user.role }
+  };
+};
+
+// --- GOOGLE LOGIN SERVICE ---
+exports.googleLogin = async ({ credential, accessToken }) => {
+  let profile = null;
+
+  if (credential) {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    if (!res.ok) {
+      const error = new Error('Invalid Google ID token');
+      error.statusCode = 401;
+      throw error;
+    }
+    const data = await res.json();
+    if (process.env.GOOGLE_CLIENT_ID && data.aud !== process.env.GOOGLE_CLIENT_ID) {
+      const error = new Error('Google token audience mismatch');
+      error.statusCode = 401;
+      throw error;
+    }
+    if (!data.email || (data.email_verified !== true && data.email_verified !== 'true')) {
+      const error = new Error('Google account email is not verified');
+      error.statusCode = 400;
+      throw error;
+    }
+    profile = {
+      googleId: data.sub,
+      email: data.email,
+      name: data.name,
+      picture: data.picture
+    };
+  } else if (accessToken) {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!res.ok) {
+      const error = new Error('Invalid Google access token');
+      error.statusCode = 401;
+      throw error;
+    }
+    const data = await res.json();
+    if (!data.email || data.email_verified === false) {
+      const error = new Error('Google account email is not verified');
+      error.statusCode = 400;
+      throw error;
+    }
+    profile = {
+      googleId: data.sub,
+      email: data.email,
+      name: data.name,
+      picture: data.picture
+    };
+  }
+
+  if (!profile || !profile.email) {
+    const error = new Error('Could not retrieve Google account info');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const cleanEmail = profile.email.toLowerCase().trim();
+  let user = await User.findOne({ email: cleanEmail });
+
+  if (user) {
+    let changed = false;
+    if (!user.googleId && profile.googleId) {
+      user.googleId = profile.googleId;
+      changed = true;
+    }
+    if (!user.isVerified) {
+      user.isVerified = true;
+      changed = true;
+    }
+    if (!user.profileImage && profile.picture) {
+      user.profileImage = profile.picture;
+      changed = true;
+    }
+    if (changed) await user.save();
+  } else {
+    user = await User.create({
+      name: profile.name || cleanEmail.split('@')[0],
+      email: cleanEmail,
+      googleId: profile.googleId,
+      authProvider: 'google',
+      profileImage: profile.picture || undefined,
+      role: 'renter',
+      isVerified: true
+    });
+  }
+
+  const token = jwt.sign(
+    { id: user._id, role: user.role },
+    process.env.JWT_SECRET || 'my_super_secret_jwt_key',
+    { expiresIn: '7d' }
+  );
+
+  return {
+    token,
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      profileImage: user.profileImage
+    }
   };
 };
 
@@ -208,6 +321,113 @@ exports.verifyEmail = async (email, otp) => {
   return {
     token,
     user: { _id: user._id, name: user.name, email: user.email, role: user.role }
+  };
+};
+
+// --- GOOGLE LOGIN SERVICE ---
+exports.googleLogin = async ({ credential, accessToken }) => {
+  let profile = null;
+
+  if (credential) {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    if (!res.ok) {
+      const error = new Error('Invalid Google ID token');
+      error.statusCode = 401;
+      throw error;
+    }
+    const data = await res.json();
+    if (process.env.GOOGLE_CLIENT_ID && data.aud !== process.env.GOOGLE_CLIENT_ID) {
+      const error = new Error('Google token audience mismatch');
+      error.statusCode = 401;
+      throw error;
+    }
+    if (!data.email || (data.email_verified !== true && data.email_verified !== 'true')) {
+      const error = new Error('Google account email is not verified');
+      error.statusCode = 400;
+      throw error;
+    }
+    profile = {
+      googleId: data.sub,
+      email: data.email,
+      name: data.name,
+      picture: data.picture
+    };
+  } else if (accessToken) {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!res.ok) {
+      const error = new Error('Invalid Google access token');
+      error.statusCode = 401;
+      throw error;
+    }
+    const data = await res.json();
+    if (!data.email || data.email_verified === false) {
+      const error = new Error('Google account email is not verified');
+      error.statusCode = 400;
+      throw error;
+    }
+    profile = {
+      googleId: data.sub,
+      email: data.email,
+      name: data.name,
+      picture: data.picture
+    };
+  }
+
+  if (!profile || !profile.email) {
+    const error = new Error('Could not retrieve Google account info');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const cleanEmail = profile.email.toLowerCase().trim();
+  let user = await User.findOne({ email: cleanEmail });
+
+  if (user) {
+    let changed = false;
+    if (!user.googleId && profile.googleId) {
+      user.googleId = profile.googleId;
+      changed = true;
+    }
+    if (!user.isVerified) {
+      user.isVerified = true;
+      changed = true;
+    }
+    if (!user.profileImage && profile.picture) {
+      user.profileImage = profile.picture;
+      changed = true;
+    }
+    if (changed) await user.save();
+  } else {
+    user = await User.create({
+      name: profile.name || cleanEmail.split('@')[0],
+      email: cleanEmail,
+      googleId: profile.googleId,
+      authProvider: 'google',
+      profileImage: profile.picture || undefined,
+      role: 'renter',
+      isVerified: true
+    });
+  }
+
+  const token = jwt.sign(
+    { id: user._id, role: user.role },
+    process.env.JWT_SECRET || 'my_super_secret_jwt_key',
+    { expiresIn: '7d' }
+  );
+
+  return {
+    token,
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      profileImage: user.profileImage
+    }
   };
 };
 

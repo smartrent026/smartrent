@@ -21,6 +21,26 @@ exports.login = async (req, res) => {
   }
 };
 
+// --- GOOGLE LOGIN CONTROLLER ---
+exports.googleAuth = async (req, res) => {
+  try {
+    const { credential, accessToken } = req.body;
+    if (!credential && !accessToken) {
+      return res.status(400).json({ success: false, message: 'Google token is required' });
+    }
+
+    const result = await authService.googleLogin({ credential, accessToken });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    console.error('Google Auth Error:', error.message);
+    const statusCode = error.statusCode || 500;
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message || 'Google authentication failed'
+    });
+  }
+};
+
 // --- REGISTER CONTROLLER ---
 exports.register = async (req, res) => {
   try {

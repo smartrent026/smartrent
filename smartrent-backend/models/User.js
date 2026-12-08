@@ -5,7 +5,18 @@ const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true },
-    password: { type: String, required: true },
+    password: {
+      type: String,
+      required: function () {
+        return this.authProvider !== 'google';
+      }
+    },
+    googleId: { type: String, sparse: true },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local'
+    },
     role: {
       type: String,
       enum: ['renter', 'owner', 'admin'],
@@ -30,7 +41,7 @@ const userSchema = new mongoose.Schema(
 
 // Fixed pre-save hook (async/await standard format)
 userSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
+  if (!this.isModified('password') || !this.password) return;
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
 });
