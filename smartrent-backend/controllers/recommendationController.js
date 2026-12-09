@@ -7,7 +7,7 @@ exports.getRecommendations = async (req, res, next) => {
     const user = await User.findById(req.user._id);
     const prefs = user.preferences || {};
 
-    const properties = await Property.find({ status: { $ne: 'Rented' } }).populate('owner', 'name email');
+    const properties = await Property.find({ status: { $ne: 'Rented' } }).populate('owner', 'name');
 
     const scoredProperties = properties.map((prop) => {
       let score = 0;

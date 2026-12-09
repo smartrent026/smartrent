@@ -2,6 +2,29 @@ const Property = require('../models/Property');
 const { calculateDemand, calculateLocationScore } = require('../utils/analyticsHelper');
 
 const EARTH_RADIUS_KM = 6378.1;
+const VIEW_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per viewer per property
+const recentPropertyViews = new Map();
+
+function shouldCountPropertyView(propertyId, req) {
+  const now = Date.now();
+  const forwarded = req.headers?.['x-forwarded-for'];
+  const ip = (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : null) || req.ip || 'anonymous';
+  const viewerKey = req.user?._id ? `u:${req.user._id}` : `ip:${ip}`;
+  const key = `${propertyId}:${viewerKey}`;
+
+  const lastSeen = recentPropertyViews.get(key);
+  if (lastSeen && now - lastSeen < VIEW_COOLDOWN_MS) {
+    return false;
+  }
+
+  recentPropertyViews.set(key, now);
+  if (recentPropertyViews.size > 5000) {
+    for (const [k, ts] of recentPropertyViews.entries()) {
+      if (now - ts >= VIEW_COOLDOWN_MS) recentPropertyViews.delete(k);
+    }
+  }
+  return true;
+}
 
 function parseGeoFromBody(body) {
   let lat = body.lat ?? body.latitude;
@@ -117,7 +140,7 @@ exports.getAllProperties = async (req, res, next) => {
 
     const properties = await Property.find(query)
       .sort({ createdAt: -1 })
-      .populate('owner', 'name email');
+      .populate('owner', 'name');
     
     // Inject Demand Indicator and Location Analytics dynamically
     const formattedProperties = properties.map(prop => {
@@ -150,19 +173,21 @@ exports.getAllProperties = async (req, res, next) => {
   }
 };
 
-// 2. Get Single Property by ID (Increments viewsCount & returns Analytics)
+// 2. Get Single Property by ID (Deduplicated viewsCount & returns Analytics)
 exports.getPropertyById = async (req, res, next) => {
   try {
-    const property = await Property.findById(req.params.id).populate('owner', 'name email');
+    const property = await Property.findById(req.params.id).populate('owner', 'name');
     if (!property) {
       res.status(404);
       throw new Error('Property not found');
     }
 
-    // Increment views count non-blocking in background so response is instant
-    Property.updateOne({ _id: req.params.id }, { $inc: { viewsCount: 1 } }).exec();
+    const shouldIncrement = shouldCountPropertyView(req.params.id, req);
+    if (shouldIncrement) {
+      Property.updateOne({ _id: req.params.id }, { $inc: { viewsCount: 1 } }).exec();
+    }
 
-    const currentViews = (property.viewsCount || 0) + 1;
+    const currentViews = (property.viewsCount || 0) + (shouldIncrement ? 1 : 0);
     const demand = calculateDemand(currentViews, property.bookingsCount || 0);
     const locationAnalytics = calculateLocationScore(property.location);
 
@@ -207,7 +232,7 @@ exports.createProperty = async (req, res, next) => {
     }
 
     const newProperty = await Property.create(req.body);
-    await newProperty.populate('owner', 'name email');
+    await newProperty.populate('owner', 'name');
 
     if (req.io) {
       req.io.emit('propertyCreated', newProperty);

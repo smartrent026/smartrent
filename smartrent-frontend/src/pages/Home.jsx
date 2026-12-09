@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { Search, MapPin, Bed, Bath, Sparkles, TrendingUp, ArrowUpRight } from 'lucide-react';
+import { Search, MapPin, Bed, Bath, Sparkles, TrendingUp, ArrowUpRight, Map as MapIcon, Minimize2, Maximize2 } from 'lucide-react';
 import BookmarkButton from '../components/BookmarkButton';
+import PropertiesRadiusMap from '../components/PropertiesRadiusMap';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -41,28 +42,6 @@ const PropertyCard = ({ prop, isSaved, onToggle }) => (
   </Link>
 );
 
-const StaticPropertyCard = ({ title, price, location, type, match, beds, baths, sqft }) => (
-  <div className="tag-card group flex flex-col">
-    <span className="tag-card-corner" />
-    <div className="h-44 flex items-center justify-center text-sm font-medium" style={{ background: 'var(--surface-tint)', color: 'var(--ink-faint)' }}>
-      {type} listing
-    </div>
-    <div className="p-4 flex-1 flex flex-col gap-1.5">
-      <span className="text-[11px] font-semibold uppercase" style={{ color: 'var(--accent)' }}>{type}</span>
-      <h3 className="font-semibold text-base" style={{ color: 'var(--ink)' }}>{title}</h3>
-      <p className="font-bold" style={{ color: 'var(--brand)' }}>PKR {price}/mo</p>
-      <p className="flex items-center text-xs" style={{ color: 'var(--ink-soft)' }}>
-        <MapPin className="w-3.5 h-3.5 mr-1" /> {location} · {match}% match
-      </p>
-      <div className="flex items-center gap-4 text-xs mt-1 pt-2 border-t" style={{ borderColor: 'var(--border-soft)', color: 'var(--ink-soft)' }}>
-        <span className="flex items-center"><Bed className="w-3.5 h-3.5 mr-1" /> {beds}</span>
-        <span className="flex items-center"><Bath className="w-3.5 h-3.5 mr-1" /> {baths}</span>
-        <span>{sqft} sqft</span>
-      </div>
-    </div>
-  </div>
-);
-
 const Home = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -72,6 +51,9 @@ const Home = () => {
   const [recommendations, setRecommendations] = useState([]);
   const [loadingRecs, setLoadingRecs] = useState(true);
   const [savedIds, setSavedIds] = useState([]);
+  const [mapProperties, setMapProperties] = useState([]);
+  const [loadingProps, setLoadingProps] = useState(true);
+  const [mapMinimized, setMapMinimized] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -115,6 +97,24 @@ const Home = () => {
       .catch((err) => console.error('Failed to load recommendations:', err))
       .finally(() => setLoadingRecs(false));
   }, [location.key]);
+
+  useEffect(() => {
+    setLoadingProps(true);
+    fetch(`${API_BASE}/properties?_t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          setMapProperties(data.data?.properties || data.properties || []);
+        }
+      })
+      .catch((err) => console.error('Failed to load map properties:', err))
+      .finally(() => setLoadingProps(false));
+  }, [location.key]);
+
+  const handleHomeMapClick = (coords) => {
+    if (!coords) return;
+    navigate(`/properties?lat=${coords.lat}&lng=${coords.lng}&radius=5`);
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -222,23 +222,79 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Curated section */}
+      {/* Compact Map Section */}
+      <section className="max-w-7xl mx-auto px-5 sm:px-6 pt-8 pb-4">
+        <div className="surface p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2">
+              <MapIcon className="w-4 h-4" style={{ color: 'var(--brand)' }} />
+              <div>
+                <h2 className="text-base sm:text-lg font-semibold leading-tight" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+                  Explore rentals on the map
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--ink-soft)' }}>
+                  Click any pin to preview or click an area to search nearby ({mapProperties.length} listings)
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMapMinimized((prev) => !prev)}
+                className="btn btn-ghost btn-sm flex items-center gap-1 text-xs"
+                title={mapMinimized ? 'Expand map' : 'Minimize map'}
+              >
+                {mapMinimized ? (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" /> Expand
+                  </>
+                ) : (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" /> Minimize
+                  </>
+                )}
+              </button>
+              <Link to="/properties" className="btn btn-secondary btn-sm text-xs inline-flex items-center gap-1">
+                Full search <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+          {!mapMinimized && (
+            <div className="h-[280px] sm:h-[320px]">
+              <PropertiesRadiusMap
+                properties={mapProperties}
+                onCenterChange={handleHomeMapClick}
+                className="min-h-[260px]"
+                hintText="Click anywhere on the map to search properties in a 5 km radius"
+              />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Curated / Featured section */}
       <section className="max-w-7xl mx-auto px-5 sm:px-6 py-16">
         <div className="flex items-end justify-between mb-7">
           <div>
-            <h2 className="text-2xl font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>Curated for you</h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--ink-soft)' }}>Ranked by the recommendation engine against your saved preferences.</p>
+            <h2 className="text-2xl font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+              {recommendations.length > 0 ? 'Curated for you' : 'Featured rentals'}
+            </h2>
+            <p className="text-sm mt-1" style={{ color: 'var(--ink-soft)' }}>
+              {recommendations.length > 0
+                ? 'Ranked by the recommendation engine against your saved preferences.'
+                : 'Latest verified rental listings available right now.'}
+            </p>
           </div>
           <Link to="/properties" className="hidden sm:inline-flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--brand)' }}>
             Browse all <ArrowUpRight className="w-4 h-4" />
           </Link>
         </div>
 
-        {loadingRecs ? (
-          <p className="text-sm" style={{ color: 'var(--ink-faint)' }}>Loading matches…</p>
-        ) : recommendations.length > 0 ? (
+        {loadingRecs && loadingProps ? (
+          <p className="text-sm" style={{ color: 'var(--ink-faint)' }}>Loading listings…</p>
+        ) : (recommendations.length > 0 ? recommendations : mapProperties).length > 0 ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {recommendations.slice(0, 6).map((prop) => (
+            {(recommendations.length > 0 ? recommendations : mapProperties).slice(0, 6).map((prop) => (
               <PropertyCard
                 key={prop._id}
                 prop={prop}
@@ -248,10 +304,8 @@ const Home = () => {
             ))}
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <StaticPropertyCard title="The Apex Tower" price="85,000" location="Downtown Metro Core" type="Penthouse" match="98" beds="2" baths="2" sqft="1,200" />
-            <StaticPropertyCard title="Industrial Arts Loft" price="65,000" location="Westside Creative District" type="Loft" match="95" beds="1" baths="1.5" sqft="950" />
-            <StaticPropertyCard title="Verdant Retreat" price="120,000" location="North Hills Greenbelt" type="Eco-Home" match="92" beds="3" baths="2.5" sqft="2,100" />
+          <div className="surface p-8 text-center">
+            <p className="text-sm" style={{ color: 'var(--ink-soft)' }}>No listings available right now.</p>
           </div>
         )}
       </section>

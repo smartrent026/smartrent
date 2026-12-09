@@ -50,6 +50,10 @@ exports.register = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
     }
 
+    if (role !== undefined && !['renter', 'owner'].includes(role)) {
+      return res.status(400).json({ success: false, message: 'Invalid role. Only renter or owner is allowed.' });
+    }
+
     const result = await authService.registerUser(name, email, password, role);
     return res.status(201).json({ success: true, ...result });
   } catch (error) {

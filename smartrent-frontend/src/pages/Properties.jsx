@@ -12,7 +12,9 @@ import {
   Map as MapIcon,
   List as ListIcon,
   Loader2,
-  X
+  X,
+  Minimize2,
+  Maximize2
 } from 'lucide-react';
 import PropertyAnalyticsBadge from '../components/PropertyAnalyticsBadge';
 import BookmarkButton from '../components/BookmarkButton';
@@ -32,6 +34,7 @@ const Properties = () => {
   const [savedIds, setSavedIds] = useState([]);
   const [highlightedId, setHighlightedId] = useState(null);
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'map'
+  const [mapMinimized, setMapMinimized] = useState(false);
 
   // Filter states
   const [filterLoc, setFilterLoc] = useState(searchParams.get('location') || '');
@@ -578,10 +581,10 @@ const Properties = () => {
         </form>
       </div>
 
-      {/* Zameen-style Split View: Left Listings, Right Map */}
+      {/* Zameen-style Split View: Left Listings, Right Compact Map */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Listings */}
-        <div className={`lg:col-span-6 ${mobileView === 'map' ? 'hidden lg:block' : 'block'}`}>
+        <div className={`${mapMinimized ? 'lg:col-span-9' : 'lg:col-span-7'} ${mobileView === 'map' ? 'hidden lg:block' : 'block'}`}>
           {loading ? (
             <p className="text-sm py-12 text-center" style={{ color: 'var(--ink-faint)' }}>
               Loading listings…
@@ -619,7 +622,7 @@ const Properties = () => {
               )}
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               {properties.map((p) => (
                 <div
                   key={p._id}
@@ -704,19 +707,50 @@ const Properties = () => {
           )}
         </div>
 
-        {/* Right: Sticky Map */}
+        {/* Right: Compact Sticky Map */}
         <div
-          className={`lg:col-span-6 lg:sticky lg:top-20 h-[500px] lg:h-[calc(100vh-140px)] ${
+          className={`${mapMinimized ? 'lg:col-span-3' : 'lg:col-span-5'} lg:sticky lg:top-20 ${
             mobileView === 'list' ? 'hidden lg:block' : 'block'
           }`}
         >
-          <PropertiesRadiusMap
-            properties={properties}
-            center={center}
-            radiusKm={radiusKm}
-            onCenterChange={handleMapCenterChange}
-            highlightedId={highlightedId}
-          />
+          <div className="surface p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2">
+                <MapIcon className="w-4 h-4" style={{ color: 'var(--brand)' }} />
+                <span className="text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                  Map View ({properties.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapMinimized((prev) => !prev)}
+                className="btn btn-ghost btn-sm flex items-center gap-1 px-2 py-1 text-xs"
+                title={mapMinimized ? 'Expand map' : 'Minimize map'}
+              >
+                {mapMinimized ? (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" /> Expand
+                  </>
+                ) : (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" /> Minimize
+                  </>
+                )}
+              </button>
+            </div>
+            {!mapMinimized && (
+              <div className="h-[300px] lg:h-[340px]">
+                <PropertiesRadiusMap
+                  properties={properties}
+                  center={center}
+                  radiusKm={radiusKm}
+                  onCenterChange={handleMapCenterChange}
+                  highlightedId={highlightedId}
+                  className="min-h-[280px]"
+                />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

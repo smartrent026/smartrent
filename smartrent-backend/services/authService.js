@@ -165,6 +165,13 @@ exports.googleLogin = async ({ credential, accessToken }) => {
 
 // --- REGISTER SERVICE ---
 exports.registerUser = async (name, email, password, role) => {
+  if (role !== undefined && !['renter', 'owner'].includes(role)) {
+    const error = new Error('Invalid role. Only renter or owner is allowed.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const safeRole = role === 'owner' ? 'owner' : 'renter';
+
   const passwordCheck = validateStrongPassword(password);
   if (!passwordCheck.valid) {
     const error = new Error(passwordCheck.message);
@@ -191,7 +198,7 @@ exports.registerUser = async (name, email, password, role) => {
     // Reuse and update unverified account
     existingUser.name = name;
     existingUser.password = password; // Will be hashed by pre('save') hook
-    if (role) existingUser.role = role;
+    existingUser.role = safeRole;
     existingUser.verificationCode = otp;
     existingUser.verificationCodeExpire = otpExpire;
     user = await existingUser.save();
@@ -201,7 +208,7 @@ exports.registerUser = async (name, email, password, role) => {
       name,
       email: cleanEmail,
       password,
-      role: role || 'renter',
+      role: safeRole,
       isVerified: false,
       verificationCode: otp,
       verificationCodeExpire: otpExpire

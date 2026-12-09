@@ -50,7 +50,9 @@ const PropertiesRadiusMap = ({
   center,
   radiusKm = 5,
   onCenterChange,
-  highlightedId
+  highlightedId,
+  className = 'min-h-[280px]',
+  hintText = 'Click anywhere on the map to set search center'
 }) => {
   const navigate = useNavigate();
   const containerRef = useRef(null);
@@ -207,18 +209,20 @@ const PropertiesRadiusMap = ({
   }, [properties, highlightedId, center]);
 
   return (
-    <div className="relative w-full h-full min-h-[420px]">
+    <div className={`relative w-full h-full ${className}`}>
       <div
         ref={containerRef}
-        className="w-full h-full min-h-[420px] rounded-2xl overflow-hidden border"
+        className="w-full h-full rounded-2xl overflow-hidden border"
         style={{ borderColor: 'var(--border)' }}
       />
-      <div
-        className="pointer-events-none absolute bottom-3 left-3 z-[400] px-2.5 py-1 rounded-lg text-[11px] font-medium shadow-sm"
-        style={{ background: 'rgba(255,253,249,0.92)', color: '#2a1d12', border: '1px solid #ddc9a4' }}
-      >
-        Click anywhere on the map to set search center
-      </div>
+      {hintText && (
+        <div
+          className="pointer-events-none absolute bottom-2.5 left-2.5 z-[400] px-2.5 py-1 rounded-lg text-[11px] font-medium shadow-sm"
+          style={{ background: 'rgba(255,253,249,0.92)', color: '#2a1d12', border: '1px solid #ddc9a4' }}
+        >
+          {hintText}
+        </div>
+      )}
     </div>
   );
 };

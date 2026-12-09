@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Chatbot from './components/Chatbot';
 import Footer from './components/Footer';
@@ -40,6 +40,28 @@ const MainLayout = ({ children }) => {
   );
 };
 
+const NotFound = () => (
+  <div className="max-w-lg mx-auto my-16 surface p-8 text-center space-y-4">
+    <p className="text-4xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--brand)' }}>
+      404
+    </p>
+    <h1 className="text-xl font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+      Page not found
+    </h1>
+    <p className="text-sm" style={{ color: 'var(--ink-soft)' }}>
+      The address you entered doesn&apos;t exist or may have been moved.
+    </p>
+    <div className="flex items-center justify-center gap-3 pt-2">
+      <Link to="/" className="btn btn-primary btn-sm">
+        Go to Home
+      </Link>
+      <Link to="/properties" className="btn btn-secondary btn-sm">
+        Browse Properties
+      </Link>
+    </div>
+  </div>
+);
+
 function App() {
   return (
     <Router>
@@ -64,6 +86,7 @@ function App() {
             <Route path="/edit-property/:id" element={<ProtectedRoute allowedRoles={['owner', 'admin']}><EditProperty /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
             <Route path="/recommendations" element={<ProtectedRoute><Recommendations /></ProtectedRoute>} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </MainLayout>
         <Chatbot />
