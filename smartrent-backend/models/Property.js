@@ -1,5 +1,17 @@
 const mongoose = require('mongoose');
 
+const AMENITY_ENUM = [
+  'Parking',
+  'Furnished',
+  'UPS/Generator',
+  'Gas',
+  'AC',
+  'Security',
+  'Lift',
+  'Balcony',
+  'Garden'
+];
+
 const propertySchema = new mongoose.Schema(
   {
     owner: {
@@ -66,6 +78,59 @@ const propertySchema = new mongoose.Schema(
     bookingsCount: {
       type: Number,
       default: 0
+    },
+    amenities: {
+      type: [String],
+      enum: AMENITY_ENUM,
+      default: []
+    },
+    verified: {
+      type: Boolean,
+      default: false
+    },
+    verifiedAt: {
+      type: Date,
+      default: null
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+    verificationLog: [
+      {
+        action: { type: String, enum: ['verified', 'unverified'], required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        at: { type: Date, default: Date.now }
+      }
+    ],
+    ratingAverage: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5
+    },
+    ratingCount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    previousPrice: {
+      type: Number,
+      default: null
+    },
+    priceChangedAt: {
+      type: Date,
+      default: null
+    },
+    securityDeposit: {
+      type: Number,
+      default: null,
+      min: [0, 'Security deposit cannot be negative']
+    },
+    isHidden: {
+      type: Boolean,
+      default: false
     }
   },
   { timestamps: true }
@@ -76,6 +141,11 @@ propertySchema.index({ owner: 1 });
 propertySchema.index({ price: 1 });
 propertySchema.index({ propertyType: 1 });
 propertySchema.index({ createdAt: -1 });
+propertySchema.index({ status: 1, propertyType: 1, price: 1 });
+propertySchema.index({ viewsCount: -1, createdAt: -1 });
+propertySchema.index({ amenities: 1 });
+propertySchema.index({ verified: 1, createdAt: -1 });
 
 const Property = mongoose.model('Property', propertySchema);
+Property.AMENITY_ENUM = AMENITY_ENUM;
 module.exports = Property;

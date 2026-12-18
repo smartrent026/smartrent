@@ -12,6 +12,11 @@ const conversationSchema = new mongoose.Schema(
       ref: 'User',
       required: true
     },
+    property: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Property',
+      default: null
+    },
     lastMessage: {
       type: String,
       default: ''

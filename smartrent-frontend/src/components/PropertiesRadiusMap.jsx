@@ -24,13 +24,13 @@ function escapeHtml(str) {
 }
 
 function createPriceMarkerIcon(price, isHighlighted) {
-  const bg = isHighlighted ? '#2a1d12' : '#8b5a2b';
-  const border = isHighlighted ? '#b9842f' : '#fffaf1';
+  const bg = isHighlighted ? 'var(--accent)' : 'var(--brand)';
+  const border = 'var(--brand-ink)';
   const label = `PKR ${formatShortPrice(price)}`;
 
   return L.divIcon({
     className: 'smartrent-price-marker-wrapper',
-    html: `<div style="background:${bg};color:#fffaf1;border:2px solid ${border};border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.28);transform:translate(-50%,-50%);cursor:pointer;">${label}</div>`,
+    html: `<div style="background:${bg};color:var(--brand-ink);border:2px solid ${border};border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.25);transform:translate(-50%,-50%);cursor:pointer;">${label}</div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0]
   });
@@ -39,7 +39,7 @@ function createPriceMarkerIcon(price, isHighlighted) {
 function createCenterIcon() {
   return L.divIcon({
     className: 'smartrent-center-marker',
-    html: `<div style="width:18px;height:18px;border-radius:50%;background:#2a1d12;border:3px solid #fffaf1;box-shadow:0 0 0 4px rgba(139,90,43,0.35);transform:translate(-50%,-50%);"></div>`,
+    html: `<div style="width:16px;height:16px;border-radius:50%;background:var(--accent);border:3px solid var(--surface);box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);transform:translate(-50%,-50%);"></div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0]
   });
@@ -140,10 +140,14 @@ const PropertiesRadiusMap = ({
 
     if (center && Number.isFinite(center.lat) && Number.isFinite(center.lng)) {
       const latLng = [center.lat, center.lng];
+      const computedBrand =
+        typeof window !== 'undefined'
+          ? getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#1A705E'
+          : '#1A705E';
       const circle = L.circle(latLng, {
         radius: Number(radiusKm) * 1000,
-        color: '#8b5a2b',
-        fillColor: '#b9842f',
+        color: computedBrand,
+        fillColor: computedBrand,
         fillOpacity: 0.12,
         weight: 2
       }).addTo(map);
@@ -180,19 +184,19 @@ const PropertiesRadiusMap = ({
         icon: createPriceMarkerIcon(prop.price, isHighlighted)
       });
 
-      const imgSrc =
-        prop.images && prop.images.length > 0
-          ? prop.images[0]
-          : 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=400&q=80';
+      const imgSrc = prop.images && prop.images.length > 0 ? prop.images[0] : '';
+      const imgBlock = imgSrc
+        ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(prop.title)}" style="width:100%;height:105px;object-fit:cover;border-radius:8px;margin-bottom:8px;" />`
+        : '';
 
       const popupHtml = `
-        <div style="width:210px;font-family:Inter,sans-serif;">
-          <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(prop.title)}" style="width:100%;height:105px;object-fit:cover;border-radius:8px;margin-bottom:8px;" />
-          <div style="font-weight:700;font-size:13px;color:#2a1d12;margin-bottom:2px;line-height:1.25;">${escapeHtml(prop.title)}</div>
-          <div style="font-size:11px;color:#70604a;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(prop.location)}</div>
+        <div style="width:210px;font-family:var(--font-body);">
+          ${imgBlock}
+          <div style="font-weight:700;font-size:13px;color:var(--ink);margin-bottom:2px;line-height:1.25;">${escapeHtml(prop.title)}</div>
+          <div style="font-size:11px;color:var(--ink-soft);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(prop.location)}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
-            <span style="font-weight:800;font-size:13px;color:#8b5a2b;">PKR ${Number(prop.price || 0).toLocaleString()}/mo</span>
-            <button type="button" data-property-detail-id="${escapeHtml(prop._id)}" style="background:#8b5a2b;color:#fffaf1;border:none;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;">View details</button>
+            <span style="font-weight:800;font-size:13px;color:var(--brand);">PKR ${Number(prop.price || 0).toLocaleString()}/mo</span>
+            <button type="button" data-property-detail-id="${escapeHtml(prop._id)}" style="background:var(--brand);color:var(--brand-ink);border:none;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;">View details</button>
           </div>
         </div>
       `;
@@ -209,16 +213,16 @@ const PropertiesRadiusMap = ({
   }, [properties, highlightedId, center]);
 
   return (
-    <div className={`relative w-full h-full ${className}`}>
+    <div className="relative w-full">
       <div
         ref={containerRef}
-        className="w-full h-full rounded-2xl overflow-hidden border"
+        className={`w-full rounded-xl overflow-hidden border ${className}`}
         style={{ borderColor: 'var(--border)' }}
       />
       {hintText && (
         <div
-          className="pointer-events-none absolute bottom-2.5 left-2.5 z-[400] px-2.5 py-1 rounded-lg text-[11px] font-medium shadow-sm"
-          style={{ background: 'rgba(255,253,249,0.92)', color: '#2a1d12', border: '1px solid #ddc9a4' }}
+          className="pointer-events-none absolute bottom-2.5 left-2.5 z-[400] px-2.5 py-1 rounded-md text-[11px] font-medium border"
+          style={{ background: 'var(--surface)', color: 'var(--ink)', borderColor: 'var(--border)' }}
         >
           {hintText}
         </div>

@@ -7,6 +7,8 @@ router.use(protect);
 
 router.post('/conversations', messageController.createConversation);
 router.get('/conversations', messageController.getConversations);
+router.patch('/conversations/:conversationId/read', messageController.markConversationRead);
+router.get('/unread-count', messageController.getUnreadCount);
 router.post('/messages', messageController.sendMessage);
 router.get('/messages/:conversationId', messageController.getMessages);
 

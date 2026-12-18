@@ -36,6 +36,12 @@ exports.loginUser = async (email, password) => {
     throw error;
   }
 
+  if (user.isSuspended) {
+    const error = new Error('Your account has been suspended by an administrator.');
+    error.statusCode = 403;
+    throw error;
+  }
+
   if (!user.isVerified) {
     const error = new Error('Please verify your email before logging in. If you just registered, check your email for the OTP.');
     error.statusCode = 403;
@@ -338,12 +344,23 @@ exports.googleLogin = async ({ credential, accessToken }) => {
   let user = await User.findOne({ email: cleanEmail });
 
   if (user) {
+    if (user.isSuspended) {
+      const error = new Error('Your account has been suspended by an administrator.');
+      error.statusCode = 403;
+      throw error;
+    }
     let changed = false;
     if (!user.googleId && profile.googleId) {
       user.googleId = profile.googleId;
       changed = true;
     }
-    if (!user.isVerified) {
+    if (user.isSuspended) {
+    const error = new Error('Your account has been suspended by an administrator.');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  if (!user.isVerified) {
       user.isVerified = true;
       changed = true;
     }

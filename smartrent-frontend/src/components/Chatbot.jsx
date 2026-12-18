@@ -10,7 +10,7 @@ const Chatbot = () => {
   const [messages, setMessages] = useState([
     {
       sender: 'bot',
-      text: 'Hello! I am your SmartRent AI Assistant. You can speak or type in Urdu or English to find properties by city, budget, bedrooms, or type.',
+      text: 'Ask for a house, flat, or room in Lahore in English, Roman Urdu, or Urdu — by area, budget, or bedrooms.',
       properties: []
     }
   ]);
@@ -29,6 +29,7 @@ const Chatbot = () => {
   const hasSpokenRef = useRef(false);
   const silenceStartRef = useRef(null);
   const langRef = useRef(lang);
+  const sendPromptRef = useRef(null);
 
   useEffect(() => {
     langRef.current = lang;
@@ -45,7 +46,13 @@ const Chatbot = () => {
   }, [messages, isOpen, loading]);
 
   useEffect(() => {
-    const handleOpenRequest = () => setIsOpen(true);
+    const handleOpenRequest = (event) => {
+      setIsOpen(true);
+      const prompt = typeof event?.detail?.prompt === 'string' ? event.detail.prompt.trim() : '';
+      if (prompt) {
+        sendPromptRef.current?.(prompt);
+      }
+    };
     window.addEventListener('smartrent:open-chatbot', handleOpenRequest);
     return () => window.removeEventListener('smartrent:open-chatbot', handleOpenRequest);
   }, []);
@@ -295,7 +302,7 @@ const Chatbot = () => {
 
   const handleSend = async (e) => {
     if (e) e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || loading) return;
 
     const userMsg = input.trim();
     setInput('');
@@ -303,6 +310,14 @@ const Chatbot = () => {
     setMessages((prev) => [...prev, { sender: 'user', text: userMsg }]);
     await queryChatbotBackend(userMsg);
   };
+
+  useEffect(() => {
+    sendPromptRef.current = (promptText) => {
+      if (!promptText || loading) return;
+      setMessages((prev) => [...prev, { sender: 'user', text: promptText }]);
+      queryChatbotBackend(promptText);
+    };
+  });
 
   const isUrduText = /[\u0600-\u06FF]/.test(input);
 
@@ -344,7 +359,10 @@ const Chatbot = () => {
 
           {/* Speech Error Notice */}
           {speechError && (
-            <div className="px-3 py-1.5 text-[11px] bg-rose-500/10 border-b border-rose-500/20 text-rose-400">
+            <div
+              className="px-3 py-1.5 text-[11px] border-b"
+              style={{ background: 'var(--danger-soft)', borderColor: 'var(--border)', color: 'var(--danger)' }}
+            >
               {speechError}
             </div>
           )}
@@ -363,11 +381,12 @@ const Chatbot = () => {
                       </div>
                     )}
                     <div
-                      className={`p-3 rounded-2xl text-xs leading-relaxed ${isUrduMsg ? 'text-right font-medium' : 'text-left'}`}
+                      className={`p-3 rounded-xl text-xs leading-relaxed ${isUrduMsg ? 'text-right font-medium font-urdu' : 'text-left'}`}
                       dir={isUrduMsg ? 'rtl' : 'ltr'}
+                      lang={isUrduMsg ? 'ur' : undefined}
                       style={isBot
-                        ? { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderTopLeftRadius: 2 }
-                        : { background: 'var(--brand)', color: 'var(--brand-ink)', borderTopRightRadius: 2 }}
+                        ? { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)' }
+                        : { background: 'var(--brand)', color: 'var(--brand-ink)' }}
                     >
                       {msg.text}
                     </div>
@@ -447,9 +466,9 @@ const Chatbot = () => {
               title={isListening ? "Bolna band karein (Click to stop)" : (isTranscribing ? "Voice convert ho rahi hai..." : "Bol kar type karein (Click to speak)")}
             >
               {isListening ? (
-                <MicOff className="w-4 h-4 text-rose-500" />
+                <MicOff className="w-4 h-4" style={{ color: 'var(--danger)' }} />
               ) : isTranscribing ? (
-                <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--brand)' }} />
               ) : (
                 <Mic className="w-4 h-4" />
               )}
@@ -468,7 +487,7 @@ const Chatbot = () => {
               }
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              className={`input flex-1 text-xs ${isUrduText ? 'text-right font-medium' : 'text-left'}`}
+              className={`input flex-1 text-xs ${isUrduText ? 'text-right font-medium font-urdu' : 'text-left'}`}
             />
 
             {/* Language Toggle Button */}

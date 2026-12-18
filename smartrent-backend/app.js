@@ -27,6 +27,12 @@ const messageRoutes = require('./routes/messageRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const savedPropertyRoutes = require('./routes/savedPropertyRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const visitRoutes = require('./routes/visitRoutes');
+const reviewRoutes = require('./routes/reviewRoutes');
+const ownerRoutes = require('./routes/ownerRoutes');
+const savedSearchRoutes = require('./routes/savedSearchRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -174,6 +180,12 @@ app.use('/api/messaging', messageRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/saved-properties', savedPropertyRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/visits', visitRoutes);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/owner', ownerRoutes);
+app.use('/api/saved-searches', savedSearchRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/reports', reportRoutes);
 
 // Health & Root Routes
 app.get('/health', (req, res) => {

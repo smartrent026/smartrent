@@ -1,3 +1,5 @@
+const mongoose = require('mongoose');
+const PDFDocument = require('pdfkit');
 const Booking = require('../models/Booking');
 const Property = require('../models/Property');
 const User = require('../models/User');
@@ -302,6 +304,161 @@ exports.cancelBooking = async (req, res, next) => {
       success: true,
       message: 'Booking deleted successfully'
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Download Rental Agreement Summary PDF (approved bookings only; renter, property owner, or admin)
+exports.downloadAgreementPdf = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
+
+    const booking = await Booking.findById(id)
+      .populate({
+        path: 'property',
+        select: 'title location price securityDeposit propertyType bedrooms bathrooms owner',
+        populate: { path: 'owner', select: 'name' }
+      })
+      .populate('renter', 'name');
+
+    if (!booking || !booking.property) {
+      return res.status(404).json({ success: false, message: 'Booking or property not found' });
+    }
+
+    const uid = req.user._id.toString();
+    const renterId = booking.renter?._id?.toString() || booking.renter?.toString();
+    const ownerId =
+      booking.property.owner?._id?.toString() || booking.property.owner?.toString();
+    const isRenter = Boolean(renterId && renterId === uid);
+    const isOwner = Boolean(ownerId && ownerId === uid);
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isRenter && !isOwner && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to download this rental agreement summary'
+      });
+    }
+
+    if (booking.status !== 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Rental agreement summary is only available for approved bookings'
+      });
+    }
+
+    const start = new Date(booking.startDate);
+    const end = new Date(booking.endDate);
+    const days =
+      !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end > start
+        ? Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)))
+        : 30;
+    const monthlyRent = Number(booking.property.price || 0);
+    const computedTotal = Math.max(1, Math.round((monthlyRent / 30) * days));
+    const generatedAt = new Date().toISOString().slice(0, 10);
+
+    const startLabel = Number.isNaN(start.getTime()) ? 'N/A' : start.toISOString().slice(0, 10);
+    const endLabel = Number.isNaN(end.getTime()) ? 'N/A' : end.toISOString().slice(0, 10);
+    const ownerName = booking.property.owner?.name || 'Property Owner';
+    const renterName = booking.renter?.name || 'Renter';
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="smartrent-agreement-${booking._id}.pdf"`
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    doc.on('error', (err) => {
+      if (!res.headersSent) next(err);
+    });
+    doc.pipe(res);
+
+    // Header
+    doc.fontSize(20).font('Helvetica-Bold').fillColor('#8b5a2b').text('SmartRent.AI');
+    doc.fontSize(15).font('Helvetica-Bold').fillColor('#1c140c').text('Rental Agreement Summary');
+    doc.moveDown(0.5);
+    doc
+      .fontSize(10)
+      .font('Helvetica')
+      .fillColor('#555555')
+      .text(`Booking ID: ${String(booking._id)}`)
+      .text(`Generated Date: ${generatedAt} (UTC)`)
+      .text('Status: Approved');
+
+    doc.moveDown(1);
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor('#d8cfc2').stroke();
+    doc.moveDown(1);
+
+    // Property Details
+    doc.fontSize(12).font('Helvetica-Bold').fillColor('#1c140c').text('Property Details');
+    doc.moveDown(0.35);
+    doc
+      .fontSize(10.5)
+      .font('Helvetica')
+      .fillColor('#2a2018')
+      .text(`Title: ${booking.property.title || 'Rental Property'}`)
+      .text(`Address / Location: ${booking.property.location || 'Lahore'}`)
+      .text(
+        `Type & Layout: ${booking.property.propertyType || 'Apartment'} · ${
+          booking.property.bedrooms || 1
+        } Bed(s) · ${booking.property.bathrooms || 1} Bath(s)`
+      );
+
+    doc.moveDown(1);
+
+    // Parties
+    doc.fontSize(12).font('Helvetica-Bold').fillColor('#1c140c').text('Parties');
+    doc.moveDown(0.35);
+    doc
+      .fontSize(10.5)
+      .font('Helvetica')
+      .fillColor('#2a2018')
+      .text(`Owner Name: ${ownerName}`)
+      .text(`Renter Name: ${renterName}`);
+
+    doc.moveDown(1);
+
+    // Lease & Rent Summary
+    doc.fontSize(12).font('Helvetica-Bold').fillColor('#1c140c').text('Lease Period & Financial Summary');
+    doc.moveDown(0.35);
+    doc
+      .fontSize(10.5)
+      .font('Helvetica')
+      .fillColor('#2a2018')
+      .text(`Lease Start Date: ${startLabel}`)
+      .text(`Lease End Date: ${endLabel}`)
+      .text(`Duration: ${days} day(s)`)
+      .text(`Monthly Rent: PKR ${monthlyRent.toLocaleString('en-US')}`);
+
+    const secDeposit = Number(booking.property.securityDeposit);
+    if (Number.isFinite(secDeposit) && secDeposit > 0) {
+      doc.text(`Security Deposit: PKR ${secDeposit.toLocaleString('en-US')}`);
+    }
+
+    doc
+      .moveDown(0.25)
+      .font('Helvetica-Bold')
+      .text(`Total Computed Rent: PKR ${computedTotal.toLocaleString('en-US')}`);
+
+    doc.moveDown(2);
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor('#d8cfc2').stroke();
+    doc.moveDown(0.75);
+
+    doc
+      .fontSize(9.5)
+      .font('Helvetica-Oblique')
+      .fillColor('#666666')
+      .text('This is a summary generated by SmartRent.AI, not a legal contract.', {
+        align: 'center'
+      });
+
+    doc.end();
   } catch (error) {
     next(error);
   }

@@ -2,9 +2,10 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const mongoose = require('mongoose');
-const { server } = require('./app');
+const { server, io } = require('./app');
 const connectDB = require('./config/db');
 const config = require('./config/index');
+const { startAlertScheduler, stopAlertScheduler } = require('./services/alertService');
 
 let isShuttingDown = false;
 
@@ -12,6 +13,7 @@ async function shutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
   console.log(`${signal} received. Closing HTTP server and MongoDB connection...`);
+  stopAlertScheduler();
 
   server.close(async () => {
     try {
@@ -42,6 +44,7 @@ async function start() {
   const PORT = process.env.PORT || config.port || 5000;
   server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    startAlertScheduler(io);
   });
 }
 

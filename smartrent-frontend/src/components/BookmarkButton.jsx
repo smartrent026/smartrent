@@ -95,13 +95,15 @@ const BookmarkButton = ({
       type="button"
       onClick={handleToggle}
       disabled={loading}
-      className={`p-2 rounded-full transition cursor-pointer backdrop-blur-md shadow-sm border ${
+      className={`w-11 h-11 flex items-center justify-center rounded-full transition cursor-pointer backdrop-blur-md shadow-sm border ${
         saved
           ? 'bg-[var(--brand-soft)] border-[var(--brand)] text-[var(--brand)]'
-          : 'bg-black/40 hover:bg-black/60 border-white/20 text-white hover:text-[var(--brand)]'
+          : 'border-[var(--border)] text-[var(--photo-ink)] hover:border-[var(--brand)]'
       } ${className}`}
+      style={saved ? undefined : { background: 'var(--scrim-soft)' }}
       title={saved ? 'Remove from saved' : 'Save to favorites'}
       aria-label={saved ? 'Remove from saved' : 'Save to favorites'}
+      aria-pressed={saved}
     >
       <Bookmark
         className={`w-4 h-4 transition ${

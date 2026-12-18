@@ -35,6 +35,7 @@ const userSchema = new mongoose.Schema(
     resetPasswordAttempts: { type: Number, default: 0 },
     resetPasswordLockUntil: Date,
     isVerified: { type: Boolean, default: false },
+    isSuspended: { type: Boolean, default: false },
     verificationCode: String,
     verificationCodeExpire: Date,
     verificationAttempts: { type: Number, default: 0 },

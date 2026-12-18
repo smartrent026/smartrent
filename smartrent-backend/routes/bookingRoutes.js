@@ -14,6 +14,8 @@ router
   .route('/:id')
   .delete(bookingController.cancelBooking);
 
+router.get('/:id/agreement.pdf', bookingController.downloadAgreementPdf);
+
 router
   .route('/:id/status')
   .patch(restrictTo('owner', 'admin'), bookingController.updateBookingStatus);

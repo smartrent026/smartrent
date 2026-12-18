@@ -145,28 +145,32 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-140px)] w-full flex items-center justify-center px-4 py-14 relative">
-      <div className="grain-glow w-[420px] h-[420px] top-1/4 left-1/2 -translate-x-1/2" />
-
-      <div className="surface relative z-10 w-full max-w-sm p-8 space-y-5">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="p-3 rounded-xl" style={{ background: 'var(--brand-soft)' }}>
+    <div className="w-full max-w-md mx-auto py-8 sm:py-14">
+      <div
+        className="w-full p-6 sm:p-8 rounded-2xl border space-y-5"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="space-y-1.5">
+          <div
+            className="w-10 h-10 rounded-lg flex items-center justify-center mb-2"
+            style={{ background: 'var(--brand-soft)', color: 'var(--brand-strong)' }}
+          >
             {step === 'reset' ? (
-              <Lock className="w-7 h-7" style={{ color: 'var(--brand)' }} />
+              <Lock className="w-5 h-5" aria-hidden="true" />
             ) : (
-              <KeyRound className="w-7 h-7" style={{ color: 'var(--brand)' }} />
+              <KeyRound className="w-5 h-5" aria-hidden="true" />
             )}
           </div>
-          <h1 className="text-2xl font-semibold mt-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
-            {step === 'reset' ? 'Reset Password' : 'Forgot Password'}
+          <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+            {step === 'reset' ? 'Reset your password' : 'Forgot password'}
           </h1>
           <p className="text-sm" style={{ color: 'var(--ink-soft)' }}>
             {step === 'reset' ? (
               <span>
-                Enter the code sent to <strong className="font-semibold text-primary">{email}</strong>
+                Enter the code sent to <strong className="font-semibold" style={{ color: 'var(--ink)' }}>{email}</strong>.
               </span>
             ) : (
-              'Enter your email to receive a 6-digit reset code.'
+              'Enter your account email to receive a 6-digit reset code.'
             )}
           </p>
         </div>

@@ -11,16 +11,22 @@ import Bookings from './pages/Bookings';
 import Profile from './pages/Profile';
 import Messages from './pages/Messages';
 import SavedProperties from './pages/SavedProperties';
+import SavedSearches from './pages/SavedSearches';
 import AddProperty from './pages/Addproperty';
 import EditProperty from './pages/EditProperty';
 import AdminDashboard from './pages/AdminDashboard';
+import OwnerDashboard from './pages/OwnerDashboard';
 import Recommendations from './pages/Recommendations';
 import PropertyDetail from './pages/PropertyDetail';
+import Compare from './pages/Compare';
+import Visits from './pages/Visits';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import ErrorBoundary from './components/ErrorBoundary';
 import IdleLogoutHandler from './components/IdleLogoutHandler';
 import ToastContainer from './components/ToastContainer';
+import CompareBar from './components/CompareBar';
+import { CompareProvider } from './context/CompareContext';
 import { getStoredToken, getStoredUser } from './utils/authStorage';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
@@ -35,7 +41,7 @@ const MainLayout = ({ children }) => {
   const location = useLocation();
   const isHome = location.pathname === '/';
   return (
-    <main className={`flex-grow w-full ${isHome ? '' : 'px-4 py-6'}`}>
+    <main id="main-content" className={`flex-grow w-full ${isHome ? '' : 'px-4 sm:px-6 lg:px-10 py-6'}`}>
       <ErrorBoundary>{children}</ErrorBoundary>
     </main>
   );
@@ -65,36 +71,46 @@ const NotFound = () => (
 
 function App() {
   return (
-    <Router>
-      <IdleLogoutHandler />
-      <div className="app-shell flex flex-col justify-between font-sans min-h-screen">
-        <Navbar />
-        <ToastContainer />
-        <MainLayout>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/properties" element={<Properties />} />
-            <Route path="/properties/:id" element={<PropertyDetail />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-            <Route path="/reset-password" element={<ForgotPassword />} />
-            <Route path="/reset-password/:token" element={<ResetPassword />} />
-            <Route path="/bookings" element={<ProtectedRoute><Bookings /></ProtectedRoute>} />
-            <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-            <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-            <Route path="/saved" element={<ProtectedRoute><SavedProperties /></ProtectedRoute>} />
-            <Route path="/add-property" element={<ProtectedRoute allowedRoles={['owner', 'admin']}><AddProperty /></ProtectedRoute>} />
-            <Route path="/edit-property/:id" element={<ProtectedRoute allowedRoles={['owner', 'admin']}><EditProperty /></ProtectedRoute>} />
-            <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/recommendations" element={<ProtectedRoute><Recommendations /></ProtectedRoute>} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </MainLayout>
-        <Chatbot />
-        <Footer />
-      </div>
-    </Router>
+    <CompareProvider>
+      <Router>
+        <IdleLogoutHandler />
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+        <div className="app-shell flex flex-col justify-between font-sans min-h-screen">
+          <Navbar />
+          <ToastContainer />
+          <MainLayout>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/properties" element={<Properties />} />
+              <Route path="/properties/:id" element={<PropertyDetail />} />
+              <Route path="/compare" element={<Compare />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ForgotPassword />} />
+              <Route path="/reset-password/:token" element={<ResetPassword />} />
+              <Route path="/bookings" element={<ProtectedRoute><Bookings /></ProtectedRoute>} />
+              <Route path="/visits" element={<ProtectedRoute><Visits /></ProtectedRoute>} />
+              <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+              <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+              <Route path="/saved" element={<ProtectedRoute><SavedProperties /></ProtectedRoute>} />
+              <Route path="/saved-searches" element={<ProtectedRoute><SavedSearches /></ProtectedRoute>} />
+              <Route path="/add-property" element={<ProtectedRoute allowedRoles={['owner', 'admin']}><AddProperty /></ProtectedRoute>} />
+              <Route path="/edit-property/:id" element={<ProtectedRoute allowedRoles={['owner', 'admin']}><EditProperty /></ProtectedRoute>} />
+              <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+              <Route path="/owner/dashboard" element={<ProtectedRoute allowedRoles={['owner']}><OwnerDashboard /></ProtectedRoute>} />
+              <Route path="/recommendations" element={<ProtectedRoute><Recommendations /></ProtectedRoute>} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </MainLayout>
+          <CompareBar />
+          <Chatbot />
+          <Footer />
+        </div>
+      </Router>
+    </CompareProvider>
   );
 }
 

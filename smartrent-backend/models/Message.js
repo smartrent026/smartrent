@@ -15,12 +15,17 @@ const messageSchema = new mongoose.Schema(
     messageText: {
       type: String,
       required: [true, 'Message text cannot be empty']
+    },
+    readAt: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }
 );
 
 messageSchema.index({ conversation: 1, createdAt: 1 });
+messageSchema.index({ conversation: 1, readAt: 1 });
 
 const Message = mongoose.model('Message', messageSchema);
 module.exports = Message;

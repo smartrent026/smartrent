@@ -99,6 +99,60 @@ const rentPredictionRateLimiter = createRateLimiter({
   message: 'Too many rent prediction requests. Please wait a minute and try again.'
 });
 
+const homeStatsRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many requests for home statistics. Please wait a minute and try again.'
+});
+
+const compareRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many comparison requests. Please wait a minute and try again.'
+});
+
+const adminWriteRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many admin write requests. Please wait a minute and try again.'
+});
+
+const visitWriteRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Too many visit requests. Please wait a minute and try again.'
+});
+
+const reviewWriteRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Too many review requests. Please wait a minute and try again.'
+});
+
+const ownerWriteRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many property status updates. Please wait a minute and try again.'
+});
+
+const savedSearchWriteRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: 'Too many saved search requests. Please wait a minute and try again.'
+});
+
+const aiDescriptionRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  message: 'Too many AI description requests. Please wait a minute and try again.'
+});
+
+const reportWriteRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  message: 'Too many report submissions. Please wait a minute and try again.'
+});
+
 module.exports = {
   createRateLimiter,
   authRateLimiter,
@@ -107,6 +161,15 @@ module.exports = {
   otpVerifyRateLimiter,
   resetAuthRateLimiters,
   chatRateLimiter,
-  rentPredictionRateLimiter
+  rentPredictionRateLimiter,
+  homeStatsRateLimiter,
+  compareRateLimiter,
+  adminWriteRateLimiter,
+  visitWriteRateLimiter,
+  reviewWriteRateLimiter,
+  ownerWriteRateLimiter,
+  savedSearchWriteRateLimiter,
+  aiDescriptionRateLimiter,
+  reportWriteRateLimiter
 };
 

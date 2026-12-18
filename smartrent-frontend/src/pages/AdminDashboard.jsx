@@ -1,25 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { 
   Users, Home, Calendar, DollarSign, Trash2, Shield, UserCheck, 
   ExternalLink, Search, CheckCircle2, AlertCircle, Loader2, MapPin, Building,
-  Clock, CheckCircle, XCircle, Pencil
+  Clock, CheckCircle, XCircle, Pencil, BadgeCheck, ShieldOff, Flag, EyeOff, Bell,
+  LayoutDashboard, Star, Download, Ban, RotateCcw
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { exportToCsv } from '../utils/exportCsv';
+import VerifiedBadge from '../components/VerifiedBadge';
+import ActivityFeed from '../components/admin/ActivityFeed';
+import StatsCharts from '../components/admin/StatsCharts';
+import SystemHealthCard from '../components/admin/SystemHealthCard';
+import VisitsTable from '../components/admin/VisitsTable';
+import ReviewsTable from '../components/admin/ReviewsTable';
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState({ totalUsers: 0, totalProperties: 0, totalBookings: 0, totalRevenue: 0 });
   const [users, setUsers] = useState([]);
   const [properties, setProperties] = useState([]);
   const [bookings, setBookings] = useState([]);
-  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'properties' | 'bookings'
+  const [reports, setReports] = useState([]);
+  const [visits, setVisits] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [activityEvents, setActivityEvents] = useState([]);
+  const [systemHealth, setSystemHealth] = useState(null);
+  const [overviewError, setOverviewError] = useState('');
+  const [visitsError, setVisitsError] = useState('');
+  const [reviewsError, setReviewsError] = useState('');
+  const [reportFilter, setReportFilter] = useState('all');
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'users' | 'properties' | 'bookings' | 'visits' | 'reviews' | 'reports'
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null); // id of item being modified
   const [notification, setNotification] = useState(null);
   
-  // Search states
+  // Search & filter states
   const [userSearch, setUserSearch] = useState('');
+  const [emailVerifiedFilter, setEmailVerifiedFilter] = useState('all'); // 'all' | 'verified' | 'unverified'
   const [propertySearch, setPropertySearch] = useState('');
+  const [verificationFilter, setVerificationFilter] = useState('all'); // 'all' | 'pending' | 'verified'
   const [bookingSearch, setBookingSearch] = useState('');
 
   const token = getStoredToken();
@@ -29,41 +49,94 @@ const AdminDashboard = () => {
     setTimeout(() => setNotification(null), 4000);
   };
 
-  const fetchDashboardData = async () => {
+  const fetchOverviewExtras = useCallback(async () => {
+    const headers = { Authorization: `Bearer ${token}` };
+    setOverviewError('');
+    try {
+      const [analyticsRes, activityRes, healthRes] = await Promise.all([
+        fetch(`${API_BASE}/admin/analytics`, { headers }),
+        fetch(`${API_BASE}/admin/activity`, { headers }),
+        fetch(`${API_BASE}/admin/system-health`, { headers })
+      ]);
+      const [analyticsData, activityData, healthData] = await Promise.all([
+        analyticsRes.json().catch(() => null),
+        activityRes.json().catch(() => null),
+        healthRes.json().catch(() => null)
+      ]);
+      if (analyticsRes.ok && analyticsData?.success) setAnalytics(analyticsData.data);
+      if (activityRes.ok && activityData?.success) setActivityEvents(activityData.data?.events || []);
+      if (healthRes.ok && healthData?.success) setSystemHealth(healthData.data);
+      if (!analyticsRes.ok && !activityRes.ok) {
+        setOverviewError('Could not load overview analytics.');
+      }
+    } catch {
+      setOverviewError('Unable to reach the server for overview metrics.');
+    }
+  }, [token]);
+
+  const fetchVisitsAndReviews = useCallback(async () => {
+    const headers = { Authorization: `Bearer ${token}` };
+    setVisitsError('');
+    setReviewsError('');
+    try {
+      const [visitsRes, reviewsRes] = await Promise.all([
+        fetch(`${API_BASE}/admin/visits?limit=200`, { headers }),
+        fetch(`${API_BASE}/admin/reviews?limit=200`, { headers })
+      ]);
+      const [visitsData, reviewsData] = await Promise.all([
+        visitsRes.json().catch(() => null),
+        reviewsRes.json().catch(() => null)
+      ]);
+      if (visitsRes.ok && visitsData?.success) setVisits(visitsData.data?.visits || []);
+      else setVisitsError(visitsData?.message || 'Could not load visit requests.');
+
+      if (reviewsRes.ok && reviewsData?.success) setReviews(reviewsData.data?.reviews || []);
+      else setReviewsError(reviewsData?.message || 'Could not load reviews.');
+    } catch {
+      setVisitsError('Unable to load visit requests.');
+      setReviewsError('Unable to load reviews.');
+    }
+  }, [token]);
+
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
 
-      // Fetch stats
-      const statsRes = await fetch(`${API_BASE}/admin/stats`, { headers });
-      const statsData = await statsRes.json();
-      if (statsData.success) setStats(statsData.data);
+      const [statsRes, usersRes, propsRes, bookingsRes, reportsRes] = await Promise.all([
+        fetch(`${API_BASE}/admin/stats`, { headers }),
+        fetch(`${API_BASE}/admin/users?limit=200`, { headers }),
+        fetch(`${API_BASE}/admin/properties?limit=500`, { headers }),
+        fetch(`${API_BASE}/admin/bookings?limit=200`, { headers }),
+        fetch(`${API_BASE}/admin/reports?limit=100`, { headers })
+      ]);
 
-      // Fetch users
-      const usersRes = await fetch(`${API_BASE}/admin/users?limit=200`, { headers });
-      const usersData = await usersRes.json();
-      if (usersData.success) setUsers(usersData.data.users || []);
+      const [statsData, usersData, propsData, bookingsData, reportsData] = await Promise.all([
+        statsRes.json().catch(() => null),
+        usersRes.json().catch(() => null),
+        propsRes.json().catch(() => null),
+        bookingsRes.json().catch(() => null),
+        reportsRes.json().catch(() => null)
+      ]);
 
-      // Fetch properties
-      const propsRes = await fetch(`${API_BASE}/admin/properties?limit=500`, { headers });
-      const propsData = await propsRes.json();
-      if (propsData.success) setProperties(propsData.data.properties || []);
+      if (statsData?.success) setStats(statsData.data);
+      if (usersData?.success) setUsers(usersData.data.users || []);
+      if (propsData?.success) setProperties(propsData.data.properties || []);
+      if (bookingsData?.success) setBookings(bookingsData.data.bookings || []);
+      if (reportsData?.success) setReports(reportsData.data.reports || []);
 
-      // Fetch bookings
-      const bookingsRes = await fetch(`${API_BASE}/admin/bookings?limit=200`, { headers });
-      const bookingsData = await bookingsRes.json();
-      if (bookingsData.success) setBookings(bookingsData.data.bookings || []);
+      await Promise.all([fetchOverviewExtras(), fetchVisitsAndReviews()]);
     } catch (err) {
       console.error('Error fetching admin data:', err);
       showNotification('Failed to load dashboard data', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [token, fetchOverviewExtras, fetchVisitsAndReviews]);
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+  }, [fetchDashboardData]);
 
   // ── Handle Change User Role ──
   const handleRoleChange = async (userId, newRole) => {
@@ -149,6 +222,75 @@ const AdminDashboard = () => {
     }
   };
 
+  // ── Handle Verify / Unverify Property ──
+  const handleVerifyToggle = async (propertyId, currentVerified, propertyTitle) => {
+    setActionLoading(`prop-verify-${propertyId}`);
+    try {
+      const res = await fetch(`${API_BASE}/admin/properties/${propertyId}/verify`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ verified: !currentVerified })
+      });
+      const data = await res.json();
+      if (data.success && data.data?.property) {
+        const updated = data.data.property;
+        setProperties((prev) =>
+          prev.map((p) => (p._id === propertyId ? { ...p, ...updated } : p))
+        );
+        showNotification(
+          updated.verified
+            ? `Verified "${propertyTitle}"`
+            : `Removed verification from "${propertyTitle}"`
+        );
+      } else {
+        showNotification(data.message || 'Failed to update verification status', 'error');
+      }
+    } catch (err) {
+      console.error('Verify property error:', err);
+      showNotification('Server error while updating verification status', 'error');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // ── Handle Report Moderation Action ──
+  const handleReportAction = async (reportId, action) => {
+    setActionLoading(`report-${reportId}-${action}`);
+    try {
+      const res = await fetch(`${API_BASE}/admin/reports/${reportId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ action })
+      });
+      const data = await res.json();
+      if (data.success && data.data?.report) {
+        const updated = data.data.report;
+        setReports((prev) => prev.map((r) => (r._id === reportId ? updated : r)));
+        if (action === 'hide_listing' && updated.property?._id) {
+          setProperties((prev) =>
+            prev.map((p) =>
+              p._id === updated.property._id ? { ...p, status: 'Rented', isHidden: true } : p
+            )
+          );
+        }
+        showNotification(data.message || 'Report updated');
+      } else {
+        showNotification(data.message || 'Failed to act on report', 'error');
+      }
+    } catch (err) {
+      console.error('Report moderation error:', err);
+      showNotification('Server error updating report', 'error');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   // ── Handle Delete Booking ──
   const handleDeleteBooking = async (bookingId) => {
     if (!window.confirm('Are you sure you want to delete/cancel this booking record?')) return;
@@ -176,24 +318,143 @@ const AdminDashboard = () => {
     }
   };
 
+  // ── Handle Suspend / Reactivate User ──
+  const handleToggleSuspend = async (userId, currentSuspended, userName) => {
+    const verb = currentSuspended ? 'reactivate' : 'suspend';
+    if (!window.confirm(`Are you sure you want to ${verb} "${userName}"?`)) return;
+
+    setActionLoading(`user-sus-${userId}`);
+    try {
+      const res = await fetch(`${API_BASE}/admin/users/${userId}/suspend`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ isSuspended: !currentSuspended })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.user) {
+        setUsers((prev) =>
+          prev.map((u) => (u._id === userId ? { ...u, isSuspended: data.data.user.isSuspended } : u))
+        );
+        showNotification(data.message || `User ${verb}d successfully`);
+        fetchOverviewExtras();
+      } else {
+        showNotification(data.message || `Failed to ${verb} user`, 'error');
+      }
+    } catch {
+      showNotification('Server error updating user status', 'error');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // ── Handle Delete Review (existing DELETE /api/reviews/:id) ──
+  const handleDeleteReview = async (reviewId, reviewerName) => {
+    if (!window.confirm(`Delete review by "${reviewerName}"? This cannot be undone.`)) return;
+
+    setActionLoading(`review-del-${reviewId}`);
+    try {
+      const res = await fetch(`${API_BASE}/reviews/${reviewId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setReviews((prev) => prev.filter((r) => r._id !== reviewId));
+        showNotification('Review deleted successfully');
+      } else {
+        showNotification(data.message || 'Failed to delete review', 'error');
+      }
+    } catch {
+      showNotification('Server error while deleting review', 'error');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const statCards = [
     { label: 'Total Users', value: stats.totalUsers, icon: Users, color: 'var(--brand)' },
-    { label: 'Total Listings', value: stats.totalProperties, icon: Home, color: '#3b82f6' },
-    { label: 'Total Bookings', value: stats.totalBookings, icon: Calendar, color: '#10b981' },
-    { label: 'Platform Revenue', value: `${stats.totalRevenue.toLocaleString()} PKR`, icon: DollarSign, color: '#f59e0b' },
+    { label: 'Total Listings', value: stats.totalProperties, icon: Home, color: 'var(--accent)' },
+    { label: 'Total Bookings', value: stats.totalBookings, icon: Calendar, color: 'var(--success)' },
+    { label: 'Platform Revenue', value: `${stats.totalRevenue.toLocaleString()} PKR`, icon: DollarSign, color: 'var(--gold)' },
   ];
 
-  const filteredUsers = users.filter(u => 
-    u.name?.toLowerCase().includes(userSearch.toLowerCase()) || 
-    u.email?.toLowerCase().includes(userSearch.toLowerCase()) ||
-    u.role?.toLowerCase().includes(userSearch.toLowerCase())
-  );
+  const filteredUsers = users.filter((u) => {
+    if (emailVerifiedFilter === 'verified' && !u.isVerified) return false;
+    if (emailVerifiedFilter === 'unverified' && u.isVerified) return false;
+    return (
+      u.name?.toLowerCase().includes(userSearch.toLowerCase()) ||
+      u.email?.toLowerCase().includes(userSearch.toLowerCase()) ||
+      u.role?.toLowerCase().includes(userSearch.toLowerCase())
+    );
+  });
 
-  const filteredProperties = properties.filter(p => 
-    p.title?.toLowerCase().includes(propertySearch.toLowerCase()) || 
-    p.location?.toLowerCase().includes(propertySearch.toLowerCase()) ||
-    p.propertyType?.toLowerCase().includes(propertySearch.toLowerCase()) ||
-    p.owner?.name?.toLowerCase().includes(propertySearch.toLowerCase())
+  const handleExportUsersCsv = () => {
+    exportToCsv(
+      'users',
+      [
+        { label: 'Name', getValue: (u) => u.name || '' },
+        { label: 'Email', getValue: (u) => u.email || '' },
+        { label: 'Role', getValue: (u) => u.role || '' },
+        { label: 'Email Verified', getValue: (u) => (u.isVerified ? 'Yes' : 'No') },
+        { label: 'Suspended', getValue: (u) => (u.isSuspended ? 'Yes' : 'No') },
+        { label: 'Joined', getValue: (u) => (u.createdAt ? new Date(u.createdAt).toISOString().slice(0, 10) : '') }
+      ],
+      filteredUsers
+    );
+  };
+
+  const handleExportPropertiesCsv = () => {
+    exportToCsv(
+      'properties',
+      [
+        { label: 'Title', getValue: (p) => p.title || '' },
+        { label: 'Location', getValue: (p) => p.location || '' },
+        { label: 'Type', getValue: (p) => p.propertyType || '' },
+        { label: 'Price (PKR)', getValue: (p) => p.price || 0 },
+        { label: 'Status', getValue: (p) => p.status || '' },
+        { label: 'Verified', getValue: (p) => (p.verified ? 'Yes' : 'No') },
+        { label: 'Owner', getValue: (p) => p.owner?.name || '' }
+      ],
+      filteredProperties
+    );
+  };
+
+  const handleExportBookingsCsv = () => {
+    exportToCsv(
+      'bookings',
+      [
+        { label: 'Property', getValue: (b) => b.property?.title || '' },
+        { label: 'Location', getValue: (b) => b.property?.location || '' },
+        { label: 'Renter', getValue: (b) => b.renter?.name || '' },
+        { label: 'Renter Email', getValue: (b) => b.renter?.email || '' },
+        { label: 'Total (PKR)', getValue: (b) => b.totalPrice || 0 },
+        { label: 'Start Date', getValue: (b) => (b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : '') },
+        { label: 'End Date', getValue: (b) => (b.endDate ? new Date(b.endDate).toISOString().slice(0, 10) : '') },
+        { label: 'Status', getValue: (b) => b.status || '' }
+      ],
+      filteredBookings
+    );
+  };
+
+  const pendingVerificationCount = properties.filter((p) => !p.verified).length;
+
+  const filteredProperties = properties.filter((p) => {
+    if (verificationFilter === 'pending' && p.verified) return false;
+    if (verificationFilter === 'verified' && !p.verified) return false;
+    return (
+      p.title?.toLowerCase().includes(propertySearch.toLowerCase()) ||
+      p.location?.toLowerCase().includes(propertySearch.toLowerCase()) ||
+      p.propertyType?.toLowerCase().includes(propertySearch.toLowerCase()) ||
+      p.owner?.name?.toLowerCase().includes(propertySearch.toLowerCase())
+    );
+  });
+
+  const openReportsCount = reports.filter((r) => r.status === 'open').length;
+  const filteredReports = reports.filter((r) =>
+    reportFilter === 'all' ? true : r.status === reportFilter
   );
 
   const filteredBookings = bookings.filter(b => 
@@ -205,7 +466,7 @@ const AdminDashboard = () => {
   );
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 pb-12">
+    <div className="w-full space-y-8 pb-12">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -219,11 +480,15 @@ const AdminDashboard = () => {
 
         {/* Global Alert Notification */}
         {notification && (
-          <div className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border shadow-lg transition-all animate-in fade-in slide-in-from-top-2 ${
-            notification.type === 'error' 
-              ? 'bg-rose-500/10 border-rose-500/30 text-rose-500' 
-              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
-          }`}>
+          <div
+            role="status"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border"
+            style={
+              notification.type === 'error'
+                ? { background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }
+                : { background: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }
+            }
+          >
             {notification.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
             <span>{notification.message}</span>
           </div>
@@ -246,10 +511,25 @@ const AdminDashboard = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b overflow-x-auto no-scrollbar" style={{ borderColor: 'var(--border)' }}>
+      <div className="flex items-center gap-1 border-b overflow-x-auto no-scrollbar" style={{ borderColor: 'var(--border)' }}>
         <button
+          type="button"
+          onClick={() => setActiveTab('overview')}
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
+          style={
+            activeTab === 'overview'
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
+        >
+          <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
+          <span>Overview</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('users')}
-          className="flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap"
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
           style={
             activeTab === 'users'
               ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
@@ -257,7 +537,7 @@ const AdminDashboard = () => {
           }
         >
           <Users className="w-4 h-4" />
-          <span>User Roles</span>
+          <span>Users</span>
           <span
             className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
             style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
@@ -267,8 +547,9 @@ const AdminDashboard = () => {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('properties')}
-          className="flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap"
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
           style={
             activeTab === 'properties'
               ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
@@ -276,7 +557,7 @@ const AdminDashboard = () => {
           }
         >
           <Home className="w-4 h-4" />
-          <span>Property Listings & Delete</span>
+          <span>Properties</span>
           <span
             className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
             style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
@@ -286,8 +567,9 @@ const AdminDashboard = () => {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('bookings')}
-          className="flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap"
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
           style={
             activeTab === 'bookings'
               ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
@@ -295,7 +577,7 @@ const AdminDashboard = () => {
           }
         >
           <Calendar className="w-4 h-4" />
-          <span>Bookings & Delete</span>
+          <span>Bookings</span>
           <span
             className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
             style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
@@ -303,7 +585,101 @@ const AdminDashboard = () => {
             {bookings.length}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('visits')}
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
+          style={
+            activeTab === 'visits'
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
+        >
+          <Clock className="w-4 h-4" aria-hidden="true" />
+          <span>Visits</span>
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
+            style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
+          >
+            {visits.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('reviews')}
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
+          style={
+            activeTab === 'reviews'
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
+        >
+          <Star className="w-4 h-4" aria-hidden="true" />
+          <span>Reviews</span>
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
+            style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
+          >
+            {reviews.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('reports')}
+          className="flex items-center gap-2 px-4 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap cursor-pointer"
+          style={
+            activeTab === 'reports'
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
+        >
+          <Flag className="w-4 h-4" />
+          <span>Reports</span>
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
+            style={{
+              background: openReportsCount > 0 ? 'var(--danger-soft)' : 'var(--surface-tint)',
+              color: openReportsCount > 0 ? 'var(--danger)' : 'var(--ink-soft)'
+            }}
+          >
+            {openReportsCount > 0 ? `${openReportsCount} open` : reports.length}
+          </span>
+        </button>
       </div>
+
+      {/* TAB 0: OVERVIEW (ANALYTICS CHARTS + ACTIVITY FEED + SYSTEM HEALTH) */}
+      {activeTab === 'overview' && (
+        <div className="space-y-6">
+          <StatsCharts
+            analytics={analytics}
+            loading={loading && !analytics}
+            error={overviewError}
+            onRetry={fetchOverviewExtras}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7">
+              <ActivityFeed
+                events={activityEvents}
+                loading={loading && activityEvents.length === 0}
+                error={overviewError}
+                onRetry={fetchOverviewExtras}
+                onNavigateTab={setActiveTab}
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <SystemHealthCard
+                health={systemHealth}
+                loading={loading && !systemHealth}
+                error={overviewError}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: USERS & ROLE MANAGEMENT */}
       {activeTab === 'users' && (
@@ -311,23 +687,45 @@ const AdminDashboard = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
-                Registered Users & Roles
+                Registered Users &amp; Roles
               </h2>
               <p className="text-xs" style={{ color: 'var(--ink-faint)' }}>
-                Change user access level (Renter, Owner, or Admin) or delete accounts.
+                Change user access level, suspend/reactivate accounts, or remove users.
               </p>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
-              <input
-                type="text"
-                placeholder="Search users..."
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                className="input has-icon-left text-xs w-full pl-10 pr-3 py-2 rounded-xl"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={emailVerifiedFilter}
+                onChange={(e) => setEmailVerifiedFilter(e.target.value)}
+                aria-label="Filter users by email verification"
+                className="input w-auto text-xs"
+              >
+                <option value="all">All emails</option>
+                <option value="verified">Verified only</option>
+                <option value="unverified">Unverified only</option>
+              </select>
+
+              <div className="relative w-full sm:w-56">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
+                <input
+                  type="text"
+                  placeholder="Search users..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  className="input has-icon-left text-xs w-full pl-10 pr-3 py-2 rounded-xl"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportUsersCsv}
+                disabled={filteredUsers.length === 0}
+                className="btn btn-secondary btn-sm"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
             </div>
           </div>
 
@@ -366,7 +764,15 @@ const AdminDashboard = () => {
                             <span>{u.name}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-xs" style={{ color: 'var(--ink-soft)' }}>{u.email}</td>
+                        <td className="px-4 py-3 text-xs" style={{ color: 'var(--ink-soft)' }}>
+                          <div>{u.email}</div>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <span className={`badge ${u.isVerified ? 'badge-success' : 'badge-neutral'}`}>
+                              {u.isVerified ? 'Verified' : 'Unverified'}
+                            </span>
+                            {u.isSuspended && <span className="badge badge-danger">Suspended</span>}
+                          </div>
+                        </td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full uppercase border ${
                             u.role === 'admin'
@@ -396,14 +802,39 @@ const AdminDashboard = () => {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            disabled={isDeleting}
-                            onClick={() => handleDeleteUser(u._id, u.name)}
-                            className="p-2 rounded-lg text-rose-400 hover:bg-rose-500/10 transition border border-transparent hover:border-rose-500/30 disabled:opacity-50"
-                            title="Delete user account"
-                          >
-                            {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={actionLoading === `user-sus-${u._id}`}
+                              onClick={() => handleToggleSuspend(u._id, u.isSuspended, u.name)}
+                              className="p-2 rounded-lg transition border border-transparent disabled:opacity-50 cursor-pointer"
+                              style={{
+                                color: u.isSuspended ? 'var(--brand)' : 'var(--gold)',
+                                background: u.isSuspended ? 'var(--brand-soft)' : 'var(--gold-soft)'
+                              }}
+                              title={u.isSuspended ? 'Reactivate account' : 'Suspend account'}
+                              aria-label={u.isSuspended ? `Reactivate ${u.name}` : `Suspend ${u.name}`}
+                            >
+                              {actionLoading === `user-sus-${u._id}` ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : u.isSuspended ? (
+                                <RotateCcw className="w-4 h-4" />
+                              ) : (
+                                <Ban className="w-4 h-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => handleDeleteUser(u._id, u.name)}
+                              className="p-2 rounded-lg transition border border-transparent disabled:opacity-50 cursor-pointer"
+                              style={{ color: 'var(--danger)', background: 'var(--danger-soft)' }}
+                              title="Delete user account"
+                              aria-label={`Delete ${u.name}`}
+                            >
+                              {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -428,16 +859,53 @@ const AdminDashboard = () => {
               </p>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
-              <input
-                type="text"
-                placeholder="Search properties..."
-                value={propertySearch}
-                onChange={(e) => setPropertySearch(e.target.value)}
-                className="input has-icon-left text-xs w-full pl-10 pr-3 py-2 rounded-xl"
-              />
+            {/* Filter & Search Controls */}
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+              <div className="flex items-center gap-1 p-1 rounded-xl border" style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}>
+                {[
+                  { id: 'all', label: `All (${properties.length})` },
+                  { id: 'pending', label: `Pending verification (${pendingVerificationCount})` },
+                  { id: 'verified', label: `Verified (${properties.length - pendingVerificationCount})` }
+                ].map((opt) => {
+                  const active = verificationFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setVerificationFilter(opt.id)}
+                      aria-pressed={active}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition"
+                      style={{
+                        background: active ? 'var(--brand-soft)' : 'transparent',
+                        color: active ? 'var(--brand)' : 'var(--ink-soft)'
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative w-full sm:w-56">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
+                <input
+                  type="text"
+                  placeholder="Search properties..."
+                  value={propertySearch}
+                  onChange={(e) => setPropertySearch(e.target.value)}
+                  className="input has-icon-left text-xs w-full pl-10 pr-3 py-2 rounded-xl"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportPropertiesCsv}
+                disabled={filteredProperties.length === 0}
+                className="btn btn-secondary btn-sm"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
             </div>
           </div>
 
@@ -481,16 +949,28 @@ const AdminDashboard = () => {
                             </div>
                             <div className="overflow-hidden max-w-[220px]">
                               <p className="font-bold text-xs truncate" style={{ color: 'var(--ink)' }}>{p.title}</p>
-                              <span
-                                className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mt-1"
-                                style={
-                                  p.status === 'Rented'
-                                    ? { background: 'var(--danger-soft)', color: 'var(--danger)' }
-                                    : { background: 'var(--success-soft)', color: 'var(--success)' }
-                                }
-                              >
-                                {p.status || 'Available'}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span
+                                  className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded"
+                                  style={
+                                    p.status === 'Rented'
+                                      ? { background: 'var(--danger-soft)', color: 'var(--danger)' }
+                                      : { background: 'var(--success-soft)', color: 'var(--success)' }
+                                  }
+                                >
+                                  {p.status || 'Available'}
+                                </span>
+                                {p.verified ? (
+                                  <VerifiedBadge compact verifiedAt={p.verifiedAt} />
+                                ) : (
+                                  <span
+                                    className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                                    style={{ background: 'var(--gold-soft)', color: 'var(--gold)' }}
+                                  >
+                                    Unverified
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -513,6 +993,28 @@ const AdminDashboard = () => {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={actionLoading === `prop-verify-${p._id}`}
+                              onClick={() => handleVerifyToggle(p._id, Boolean(p.verified), p.title)}
+                              className="p-2 rounded-lg transition border disabled:opacity-50"
+                              style={{
+                                background: p.verified ? 'var(--gold-soft)' : 'var(--accent-soft)',
+                                borderColor: p.verified ? 'var(--gold)' : 'var(--accent)',
+                                color: p.verified ? 'var(--gold)' : 'var(--accent)'
+                              }}
+                              title={p.verified ? 'Unverify listing' : 'Verify listing'}
+                              aria-label={p.verified ? `Unverify ${p.title}` : `Verify ${p.title}`}
+                            >
+                              {actionLoading === `prop-verify-${p._id}` ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : p.verified ? (
+                                <ShieldOff className="w-4 h-4" />
+                              ) : (
+                                <BadgeCheck className="w-4 h-4" />
+                              )}
+                            </button>
+
                             <Link
                               to={`/properties/${p._id}`}
                               target="_blank"
@@ -563,16 +1065,27 @@ const AdminDashboard = () => {
               </p>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
-              <input
-                type="text"
-                placeholder="Search bookings..."
-                value={bookingSearch}
-                onChange={(e) => setBookingSearch(e.target.value)}
-                className="input has-icon-left text-xs w-full pl-10 pr-3 py-2 rounded-xl"
-              />
+            {/* Search & Export */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
+                <input
+                  type="text"
+                  placeholder="Search bookings..."
+                  value={bookingSearch}
+                  onChange={(e) => setBookingSearch(e.target.value)}
+                  className="input has-icon-left text-xs w-full pl-10 pr-3 py-2 rounded-xl"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleExportBookingsCsv}
+                disabled={filteredBookings.length === 0}
+                className="btn btn-secondary btn-sm"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
             </div>
           </div>
 
@@ -655,6 +1168,157 @@ const AdminDashboard = () => {
                           >
                             {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                           </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: VISITS MANAGEMENT */}
+      {activeTab === 'visits' && (
+        <VisitsTable
+          visits={visits}
+          loading={loading && visits.length === 0}
+          error={visitsError}
+          onRetry={fetchVisitsAndReviews}
+        />
+      )}
+
+      {/* TAB 5: REVIEWS MODERATION */}
+      {activeTab === 'reviews' && (
+        <ReviewsTable
+          reviews={reviews}
+          loading={loading && reviews.length === 0}
+          error={reviewsError}
+          deletingId={actionLoading?.startsWith('review-del-') ? actionLoading.replace('review-del-', '') : null}
+          onDelete={handleDeleteReview}
+          onRetry={fetchVisitsAndReviews}
+        />
+      )}
+
+      {/* TAB 6: LISTING REPORTS & MODERATION */}
+      {activeTab === 'reports' && (
+        <div className="surface p-6 rounded-2xl border space-y-4 shadow-sm" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+                Listing Reports &amp; Moderation
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--ink-faint)' }}>
+                Review tenant reports and hide listings, notify owners, or dismiss unfounded reports.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl border" style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}>
+              {['all', 'open', 'reviewed', 'dismissed', 'action_taken'].map((st) => {
+                const active = reportFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setReportFilter(st)}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold capitalize transition"
+                    style={{
+                      background: active ? 'var(--brand-soft)' : 'transparent',
+                      color: active ? 'var(--brand)' : 'var(--ink-soft)'
+                    }}
+                  >
+                    {st.replace('_', ' ')}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {filteredReports.length === 0 ? (
+            <div className="py-12 text-center" style={{ color: 'var(--ink-soft)' }}>
+              <p className="text-sm">No listing reports match this status.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--border-soft)' }}>
+              <table className="w-full text-left text-xs" style={{ color: 'var(--ink-soft)' }}>
+                <thead className="text-[11px] font-bold uppercase tracking-wider border-b" style={{ background: 'var(--surface-tint)', borderColor: 'var(--border)', color: 'var(--ink-faint)' }}>
+                  <tr>
+                    <th className="px-4 py-3">Property</th>
+                    <th className="px-4 py-3">Reason &amp; Note</th>
+                    <th className="px-4 py-3">Reporter</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Moderation Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: 'var(--border-soft)' }}>
+                  {filteredReports.map((r) => {
+                    const busy = Boolean(actionLoading && actionLoading.startsWith(`report-${r._id}-`));
+                    return (
+                      <tr key={r._id} className="hover:bg-[var(--surface-tint)]/40 transition">
+                        <td className="px-4 py-3">
+                          <p className="font-bold truncate max-w-[180px]" style={{ color: 'var(--ink)' }}>
+                            {r.property?.title || 'Deleted property'}
+                          </p>
+                          <p className="text-[11px] truncate max-w-[180px]" style={{ color: 'var(--ink-faint)' }}>
+                            {r.property?.location || ''}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 max-w-[240px]">
+                          <p className="font-semibold" style={{ color: 'var(--ink)' }}>{r.reason}</p>
+                          {r.note && <p className="text-[11px] line-clamp-2 mt-0.5">{r.note}</p>}
+                          {r.adminAction && (
+                            <p className="text-[10px] mt-1 font-medium" style={{ color: 'var(--brand)' }}>
+                              {r.adminAction}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">{r.reporter?.name || 'User'}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border"
+                            style={
+                              r.status === 'action_taken'
+                                ? { background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }
+                                : r.status === 'dismissed'
+                                ? { background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--ink-faint)' }
+                                : r.status === 'reviewed'
+                                ? { background: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }
+                                : { background: 'var(--gold-soft)', borderColor: 'var(--gold)', color: 'var(--gold)' }
+                            }
+                          >
+                            {r.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy || r.status === 'action_taken'}
+                              onClick={() => handleReportAction(r._id, 'hide_listing')}
+                              className="btn btn-danger btn-sm text-[11px] disabled:opacity-45"
+                              title="Hide listing from public search"
+                            >
+                              <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> Hide
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleReportAction(r._id, 'notify_owner')}
+                              className="btn btn-secondary btn-sm text-[11px]"
+                              title="Notify owner to review listing"
+                            >
+                              <Bell className="w-3.5 h-3.5" aria-hidden="true" /> Notify
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || r.status === 'dismissed'}
+                              onClick={() => handleReportAction(r._id, 'dismiss')}
+                              className="btn btn-ghost btn-sm text-[11px] disabled:opacity-45"
+                            >
+                              Dismiss
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, MapPin, Trash2, Loader2, CheckCircle, XCircle, Clock, Building, ArrowRight } from 'lucide-react';
+import { Calendar, MapPin, Trash2, Loader2, CheckCircle, XCircle, Clock, Building, ArrowRight, AlertCircle, Download } from 'lucide-react';
+import StateCard from '../components/StateCard';
 import { getStoredUser } from '../utils/authStorage';
 import { API_BASE, getStoredToken } from '../utils/apiConfig';
 import { showToast } from '../utils/toast';
@@ -8,12 +9,17 @@ import { showToast } from '../utils/toast';
 const Bookings = () => {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
+  const [failedThumbIds, setFailedThumbIds] = useState(() => new Set());
   const user = getStoredUser();
   const isOwner = user.role === 'owner';
 
-  const fetchBookings = async () => {
+  const fetchBookings = useCallback(async () => {
     const token = getStoredToken();
+    setLoading(true);
+    setError('');
     try {
       const res = await fetch(`${API_BASE}/bookings`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -21,17 +27,20 @@ const Bookings = () => {
       const data = await res.json();
       if (data.success) {
         setBookings(data.data?.bookings || data.bookings || []);
+      } else {
+        setError(data.message || 'Could not load your bookings.');
       }
     } catch (err) {
       console.error('Failed to load bookings:', err);
+      setError('Unable to reach the server right now.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBookings();
-  }, []);
+  }, [fetchBookings]);
 
   const handleStatusUpdate = async (id, status) => {
     const token = getStoredToken();
@@ -77,6 +86,38 @@ const Bookings = () => {
       showToast('Error deleting booking', 'error');
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  const handleDownloadAgreement = async (bookingId) => {
+    const token = getStoredToken();
+    if (!token) {
+      showToast('Please sign in again to download the agreement summary.', 'error');
+      return;
+    }
+    setDownloadingId(bookingId);
+    try {
+      const res = await fetch(`${API_BASE}/bookings/${bookingId}/agreement.pdf`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Could not generate rental agreement summary.');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `smartrent-agreement-${bookingId}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('Agreement summary downloaded.', 'success');
+    } catch (err) {
+      showToast(err?.message || 'Could not download agreement summary.', 'error');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -136,7 +177,7 @@ const Bookings = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-12">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2.5">
           <div className="p-2.5 rounded-xl" style={{ background: 'var(--brand-soft)' }}>
@@ -158,27 +199,42 @@ const Bookings = () => {
       </div>
 
       {loading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-3" style={{ color: 'var(--ink-soft)' }}>
-          <Loader2 className="w-7 h-7 animate-spin" style={{ color: 'var(--brand)' }} />
-          <p className="text-sm">Loading bookings…</p>
+        <div className="space-y-4">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="surface p-5 rounded-2xl border animate-pulse flex flex-col md:flex-row md:items-center justify-between gap-4" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex items-start gap-4 flex-1">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl shrink-0" style={{ background: 'var(--surface-tint)' }} />
+                <div className="space-y-2 flex-1 max-w-md">
+                  <div className="h-4 w-3/4 rounded" style={{ background: 'var(--surface-tint-strong)' }} />
+                  <div className="h-3 w-1/2 rounded" style={{ background: 'var(--surface-tint)' }} />
+                  <div className="h-3 w-2/3 rounded" style={{ background: 'var(--surface-tint)' }} />
+                </div>
+              </div>
+              <div className="h-8 w-28 rounded-lg" style={{ background: 'var(--surface-tint)' }} />
+            </div>
+          ))}
         </div>
+      ) : error ? (
+        <StateCard
+          icon={AlertCircle}
+          tone="error"
+          title="Couldn't load bookings"
+          description={error}
+          actionLabel="Try again"
+          onAction={fetchBookings}
+        />
       ) : bookings.length === 0 ? (
-        <div className="surface p-12 text-center space-y-3">
-          <Calendar className="w-10 h-10 mx-auto stroke-1" style={{ color: 'var(--ink-faint)' }} />
-          <p className="text-base font-semibold" style={{ color: 'var(--ink)' }}>
-            No bookings found
-          </p>
-          <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--ink-soft)' }}>
-            {isOwner
-              ? 'When renters request to book your properties, their requests will appear here.'
-              : 'You have not submitted any property booking requests yet.'}
-          </p>
-          <div className="pt-2">
-            <Link to="/properties" className="btn btn-primary btn-sm">
-              Explore available properties
-            </Link>
-          </div>
-        </div>
+        <StateCard
+          icon={Calendar}
+          title={isOwner ? 'No booking requests yet' : 'No bookings yet'}
+          description={
+            isOwner
+              ? 'Requests appear here as soon as renters book your listings.'
+              : 'Find a verified home in Lahore and request move-in dates.'
+          }
+          actionLabel={isOwner ? 'View your listings' : 'Browse rentals'}
+          actionTo={isOwner ? '/profile' : '/properties'}
+        />
       ) : (
         <div className="space-y-4">
           {bookings.map((b) => {
@@ -198,15 +254,18 @@ const Bookings = () => {
                     className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0 border"
                     style={{ borderColor: 'var(--border-soft)', background: 'var(--surface-tint)' }}
                   >
-                    {b.property?.images && b.property.images[0] ? (
+                    {b.property?.images?.[0] && !failedThumbIds.has(b._id) ? (
                       <img
                         src={b.property.images[0]}
                         alt={b.property.title || 'Property'}
+                        onError={() =>
+                          setFailedThumbIds((prev) => new Set(prev).add(b._id))
+                        }
                         className="w-full h-full object-cover"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--ink-faint)' }}>
-                        <Building className="w-7 h-7" />
+                        <Building className="w-7 h-7" aria-hidden="true" />
                       </div>
                     )}
                   </div>
@@ -287,6 +346,24 @@ const Bookings = () => {
                       {b.status}
                     </span>
 
+                    {/* Download Agreement Summary (Approved Bookings Only) */}
+                    {b.status === 'approved' && (
+                      <button
+                        type="button"
+                        disabled={downloadingId === b._id}
+                        onClick={() => handleDownloadAgreement(b._id)}
+                        className="btn btn-secondary btn-sm text-xs"
+                        title="Download rental agreement summary PDF"
+                      >
+                        {downloadingId === b._id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>Download agreement summary</span>
+                      </button>
+                    )}
+
                     {/* Owner Approval/Rejection actions */}
                     {isOwner && b.status === 'pending' && (
                       <div className="flex gap-1.5">
@@ -311,8 +388,10 @@ const Bookings = () => {
                     <button
                       disabled={isDeleting}
                       onClick={() => handleDeleteBooking(b._id)}
-                      className="p-2 rounded-xl text-rose-400 hover:bg-rose-500/10 transition border border-transparent hover:border-rose-500/30 disabled:opacity-50"
+                      className="w-11 h-11 flex items-center justify-center rounded-xl transition border border-transparent hover:bg-[var(--danger-soft)] disabled:opacity-50"
+                      style={{ color: 'var(--danger)' }}
                       title="Cancel and delete this booking"
+                      aria-label="Cancel and delete this booking"
                     >
                       {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                     </button>
