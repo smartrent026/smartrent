@@ -30,7 +30,7 @@ function createPriceMarkerIcon(price, isHighlighted) {
 
   return L.divIcon({
     className: 'smartrent-price-marker-wrapper',
-    html: `<div style="background:${bg};color:var(--brand-ink);border:2px solid ${border};border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.25);transform:translate(-50%,-50%);cursor:pointer;">${label}</div>`,
+    html: `<div style="display:inline-block;width:max-content;background:${bg};color:var(--brand-ink);border:2px solid ${border};border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.25);transform:translate(-50%,-50%);cursor:pointer;">${label}</div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0]
   });
@@ -213,7 +213,7 @@ const PropertiesRadiusMap = ({
   }, [properties, highlightedId, center]);
 
   return (
-    <div className="relative w-full">
+    <div className="relative z-0 isolate w-full">
       <div
         ref={containerRef}
         className={`w-full rounded-xl overflow-hidden border ${className}`}
