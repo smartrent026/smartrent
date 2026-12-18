@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Search, MapPin, Bed, Bath, Sparkles, TrendingUp, ArrowUpRight, Map as MapIcon, Minimize2, Maximize2 } from 'lucide-react';
 import BookmarkButton from '../components/BookmarkButton';
@@ -42,10 +42,31 @@ const PropertyCard = ({ prop, isSaved, onToggle }) => (
   </Link>
 );
 
+const FALLBACK_LOCATIONS = [
+  { name: 'Bahria Town - Sector C, Lahore', count: null },
+  { name: 'Gulberg, Lahore', count: null },
+  { name: 'Askari 11, Lahore', count: null },
+  { name: 'Bahria Town - Sector E, Lahore', count: null },
+  { name: 'Askari 10, Lahore', count: null },
+  { name: 'DHA, Lahore', count: null },
+  { name: 'Johar Town, Lahore', count: null }
+];
+
+const QUICK_LOCATIONS = [
+  { label: 'Gulberg', query: 'Gulberg' },
+  { label: 'Bahria Town', query: 'Bahria Town' },
+  { label: 'Askari 11', query: 'Askari 11' },
+  { label: 'Askari 10', query: 'Askari 10' },
+  { label: 'DHA Lahore', query: 'DHA' },
+  { label: 'Johar Town', query: 'Johar Town' }
+];
+
 const Home = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchLocation, setSearchLocation] = useState('');
+  const [showLocationDropdown, setShowLocationDropdown] = useState(false);
+  const locationBoxRef = useRef(null);
   const [searchBudget, setSearchBudget] = useState('');
   const [searchType, setSearchType] = useState('');
   const [recommendations, setRecommendations] = useState([]);
@@ -111,6 +132,36 @@ const Home = () => {
       .finally(() => setLoadingProps(false));
   }, [location.key]);
 
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (locationBoxRef.current && !locationBoxRef.current.contains(e.target)) {
+        setShowLocationDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const availableLocations = useMemo(() => {
+    if (!mapProperties.length) return FALLBACK_LOCATIONS;
+    const counts = new Map();
+    for (const prop of mapProperties) {
+      const loc = prop.location?.trim();
+      if (!loc) continue;
+      counts.set(loc, (counts.get(loc) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({ name, count }));
+  }, [mapProperties]);
+
+  const filteredLocations = useMemo(() => {
+    const q = searchLocation.trim().toLowerCase();
+    if (!q) return availableLocations.slice(0, 8);
+    const matches = availableLocations.filter((loc) => loc.name.toLowerCase().includes(q));
+    return (matches.length > 0 ? matches : availableLocations).slice(0, 8);
+  }, [availableLocations, searchLocation]);
+
   const handleHomeMapClick = (coords) => {
     if (!coords) return;
     navigate(`/properties?lat=${coords.lat}&lng=${coords.lng}&radius=5`);
@@ -132,7 +183,7 @@ const Home = () => {
     <div>
       {/* Hero */}
       <section
-        className="relative overflow-hidden"
+        className="relative"
         style={{ background: 'linear-gradient(180deg, var(--surface-tint) 0%, var(--bg) 70%)' }}
       >
         <div className="max-w-7xl mx-auto px-5 sm:px-6 pt-14 sm:pt-20 pb-16 grid lg:grid-cols-[1.1fr_0.9fr] gap-12 items-center">
@@ -152,19 +203,53 @@ const Home = () => {
             </p>
 
             {/* Search form */}
-            <form onSubmit={handleSearch} className="surface p-4 sm:p-5 grid sm:grid-cols-[1.4fr_1fr_1fr_auto] gap-3">
-              <div>
+            <form onSubmit={handleSearch} className="surface p-4 sm:p-5 grid sm:grid-cols-[1.4fr_1fr_1fr_auto] gap-3 relative z-20">
+              <div ref={locationBoxRef} className="relative">
                 <label className="field-label">Location</label>
                 <div className="relative">
                   <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--ink-faint)' }} />
                   <input
                     type="text"
                     value={searchLocation}
-                    onChange={(e) => setSearchLocation(e.target.value)}
-                    placeholder="Gulberg, Lahore"
+                    onFocus={() => setShowLocationDropdown(true)}
+                    onChange={(e) => {
+                      setSearchLocation(e.target.value);
+                      setShowLocationDropdown(true);
+                    }}
+                    placeholder="Gulberg, Bahria Town, Askari..."
+                    autoComplete="off"
                     className="input has-icon-left pl-10"
                   />
                 </div>
+                {showLocationDropdown && filteredLocations.length > 0 && (
+                  <div
+                    className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border shadow-lg max-h-60 overflow-y-auto z-50"
+                    style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    {filteredLocations.map((loc) => (
+                      <button
+                        key={loc.name}
+                        type="button"
+                        onClick={() => {
+                          setSearchLocation(loc.name);
+                          setShowLocationDropdown(false);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 hover:opacity-80 transition-opacity border-b last:border-b-0"
+                        style={{ borderColor: 'var(--border-soft)', color: 'var(--ink)' }}
+                      >
+                        <span className="flex items-center gap-1.5 truncate">
+                          <MapPin className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--brand)' }} />
+                          <span className="truncate">{loc.name}</span>
+                        </span>
+                        {loc.count !== null && (
+                          <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: 'var(--ink-faint)' }}>
+                            {loc.count}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="field-label">Max budget (PKR)</label>
@@ -195,6 +280,20 @@ const Home = () => {
                 </button>
               </div>
             </form>
+            <div className="flex flex-wrap items-center gap-2 mt-3">
+              <span className="text-xs font-medium" style={{ color: 'var(--ink-faint)' }}>Popular:</span>
+              {QUICK_LOCATIONS.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => navigate(`/properties?location=${encodeURIComponent(item.query)}`)}
+                  className="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors hover:opacity-80"
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink-soft)' }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* AI rent predictor widget */}
