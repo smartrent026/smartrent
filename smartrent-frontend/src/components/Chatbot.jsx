@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { MessageSquare, X, Send, Bot, Building, MapPin, ExternalLink, Mic, MicOff, Loader2 } from 'lucide-react';
+import { MessageSquare, X, Send, Bot, Building, MapPin, ExternalLink, Mic, MicOff, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { API_BASE } from '../utils/apiConfig';
 
@@ -19,6 +19,14 @@ const Chatbot = () => {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [lang, setLang] = useState('ur-PK'); // Default to Urdu / Bilingual
   const [speechError, setSpeechError] = useState(null);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('smartrent-chat-sound');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
 
   const messagesEndRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -29,11 +37,24 @@ const Chatbot = () => {
   const hasSpokenRef = useRef(false);
   const silenceStartRef = useRef(null);
   const langRef = useRef(lang);
+  const soundEnabledRef = useRef(soundEnabled);
   const sendPromptRef = useRef(null);
 
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+    try {
+      localStorage.setItem('smartrent-chat-sound', String(soundEnabled));
+    } catch {
+      // ignore storage errors
+    }
+    if (!soundEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, [soundEnabled]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -57,9 +78,12 @@ const Chatbot = () => {
     return () => window.removeEventListener('smartrent:open-chatbot', handleOpenRequest);
   }, []);
 
-  // Cleanup microphone, AudioContext, and timers on unmount
+  // Cleanup microphone, AudioContext, speech, and timers on unmount
   useEffect(() => {
     return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
       if (vadIntervalRef.current) clearInterval(vadIntervalRef.current);
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         try { audioContextRef.current.close(); } catch (e) {}
@@ -236,6 +260,7 @@ const Chatbot = () => {
 
   // Text to Speech (TTS) Helper
   const speakResponse = (text, targetLang = 'en-US') => {
+    if (!soundEnabledRef.current) return;
     if (!('speechSynthesis' in window)) return;
 
     window.speechSynthesis.cancel();
@@ -352,9 +377,36 @@ const Chatbot = () => {
                 </p>
               </div>
             </div>
-            <button onClick={() => setIsOpen(false)} className="p-1 rounded-lg transition hover:opacity-80" style={{ color: 'var(--ink-faint)' }}>
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((prev) => !prev)}
+                className="p-1.5 rounded-lg transition hover:opacity-80 cursor-pointer"
+                style={{
+                  color: soundEnabled ? 'var(--brand-soft)' : 'var(--ink-faint)',
+                  background: soundEnabled ? 'rgba(255,255,255,0.08)' : 'transparent'
+                }}
+                aria-label={soundEnabled ? 'Mute assistant voice' : 'Unmute assistant voice'}
+                aria-pressed={!soundEnabled}
+                title={soundEnabled ? 'Speaker ON (Click to mute)' : 'Speaker OFF (Click to unmute)'}
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  setIsOpen(false);
+                }}
+                className="p-1.5 rounded-lg transition hover:opacity-80 cursor-pointer"
+                style={{ color: 'var(--ink-faint)' }}
+                aria-label="Close chat assistant"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Speech Error Notice */}
