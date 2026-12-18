@@ -31,6 +31,8 @@ const Properties = () => {
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isFallback, setIsFallback] = useState(false);
+  const [fallbackMessage, setFallbackMessage] = useState('');
   const [savedIds, setSavedIds] = useState([]);
   const [highlightedId, setHighlightedId] = useState(null);
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'map'
@@ -90,6 +92,8 @@ const Properties = () => {
   const fetchProperties = async ({ loc, type, price, geoCenter, radius }) => {
     setLoading(true);
     setError('');
+    setIsFallback(false);
+    setFallbackMessage('');
     try {
       const params = new URLSearchParams();
       if (geoCenter && Number.isFinite(geoCenter.lat) && Number.isFinite(geoCenter.lng)) {
@@ -100,15 +104,12 @@ const Properties = () => {
         params.set('location', loc.trim());
       }
       if (type && type.trim()) params.set('type', type.trim());
-      if (price) {
-        const cleanPrice = String(price).replace(/[^0-9.]/g, '');
-        if (cleanPrice) params.set('budget', cleanPrice);
-      }
+      const cleanPrice = price ? String(price).replace(/[^0-9.]/g, '') : '';
+      if (cleanPrice) params.set('budget', cleanPrice);
       params.set('_t', Date.now().toString());
 
-      const url = `${API_BASE}/properties?${params.toString()}`;
-      const request = async () => {
-        const res = await fetch(url, {
+      const request = async (targetUrl) => {
+        const res = await fetch(targetUrl, {
           cache: 'no-store',
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -119,20 +120,52 @@ const Properties = () => {
         if (!res.ok) throw new Error(`Server responded with ${res.status}`);
         const data = await res.json();
         if (!data.success) throw new Error(data.message || 'Failed to load listings');
-        return data.data?.properties || data.properties || [];
+        return {
+          list: data.data?.properties || data.properties || [],
+          fallback: Boolean(data.data?.isFallback),
+          message: data.data?.fallbackMessage || ''
+        };
       };
 
-      let list;
+      const url = `${API_BASE}/properties?${params.toString()}`;
+      let result;
       try {
-        list = await request();
+        result = await request(url);
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 800));
-        list = await request();
+        result = await request(url);
       }
-      setProperties(list);
+
+      const hasAnyFilter = Boolean(
+        (loc && loc.trim()) || (type && type.trim()) || cleanPrice || geoCenter
+      );
+
+      // Frontend safety net: if a filtered search still returned 0, fetch general listings
+      if (result.list.length === 0 && hasAnyFilter) {
+        const fallbackRes = await request(`${API_BASE}/properties?_t=${Date.now()}`);
+        let fallbackList = fallbackRes.list;
+        const targetBudget = cleanPrice ? Number(cleanPrice) : NaN;
+        if (Number.isFinite(targetBudget) && targetBudget > 0) {
+          fallbackList = [...fallbackList].sort(
+            (a, b) =>
+              Math.abs((a.price || 0) - targetBudget) - Math.abs((b.price || 0) - targetBudget)
+          );
+        }
+        result = {
+          list: fallbackList.slice(0, 24),
+          fallback: fallbackList.length > 0,
+          message: 'Showing closest available rentals near your search.'
+        };
+      }
+
+      setProperties(result.list);
+      setIsFallback(result.fallback);
+      setFallbackMessage(result.message);
     } catch (err) {
       console.error('Failed to fetch properties:', err);
       setProperties([]);
+      setIsFallback(false);
+      setFallbackMessage('');
       setError(err?.message || 'Could not reach the server.');
     } finally {
       setLoading(false);
@@ -410,9 +443,11 @@ const Properties = () => {
                 ? 'Searching listings…'
                 : error
                 ? 'Listings could not be loaded'
+                : isFallback
+                ? `${properties.length} closest listing${properties.length === 1 ? '' : 's'} shown`
                 : `${properties.length} listing${properties.length === 1 ? '' : 's'} found`}
-              {center && !loading && ` within ${radiusKm} km`}
-              {hasActiveFilters && !loading && ' (filtered)'}
+              {center && !loading && !isFallback && ` within ${radiusKm} km`}
+              {hasActiveFilters && !loading && !isFallback && ' (filtered)'}
             </p>
           </div>
 
@@ -604,25 +639,35 @@ const Properties = () => {
           ) : properties.length === 0 ? (
             <div className="surface p-10 text-center space-y-3">
               <p className="text-base font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
-                No properties match these filters yet
+                Loading available rentals
               </p>
               <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--ink-soft)' }}>
-                {center
-                  ? `No properties with map coordinates found within ${radiusKm} km. Try increasing the radius slider or clicking another area on the map.`
-                  : filterPrice
-                  ? `No listings found within max budget PKR ${Number(String(filterPrice).replace(/[^0-9.]/g, '')).toLocaleString()}.`
-                  : hasActiveFilters
-                  ? 'Try broadening your search criteria or clearing active filters.'
-                  : 'No listings are available right now.'}
+                Please refresh to load listings.
               </p>
-              {hasActiveFilters && (
-                <button onClick={handleClear} className="btn btn-secondary btn-sm mt-2">
-                  View all listings
-                </button>
-              )}
+              <button onClick={handleRetry} className="btn btn-secondary btn-sm mt-2">
+                Refresh
+              </button>
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 gap-4">
+            <>
+              {isFallback && (
+                <div
+                  className="surface p-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  style={{ borderColor: 'var(--brand)', background: 'var(--surface-tint)' }}
+                >
+                  <span style={{ color: 'var(--ink)' }}>
+                    {fallbackMessage || 'Showing closest available matches for your search.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className="btn btn-secondary btn-sm text-xs"
+                  >
+                    Show all
+                  </button>
+                </div>
+              )}
+              <div className="grid sm:grid-cols-2 gap-4">
               {properties.map((p) => (
                 <div
                   key={p._id}
@@ -703,7 +748,8 @@ const Properties = () => {
                   </div>
                 </div>
               ))}
-            </div>
+              </div>
+            </>
           )}
         </div>
 

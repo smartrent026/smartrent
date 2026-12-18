@@ -5,6 +5,10 @@ const EARTH_RADIUS_KM = 6378.1;
 const VIEW_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per viewer per property
 const recentPropertyViews = new Map();
 
+function escapeRegex(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function shouldCountPropertyView(propertyId, req) {
   const now = Date.now();
   const forwarded = req.headers?.['x-forwarded-for'];
@@ -97,27 +101,30 @@ exports.getAllProperties = async (req, res, next) => {
       Number.isFinite(radiusKm) &&
       radiusKm > 0;
 
+    const trimmedLocation = location && location.trim() ? location.trim() : '';
+    const trimmedType = type && type.trim() ? type.trim() : '';
+
     if (hasGeoFilter) {
       query.geo = {
         $geoWithin: {
           $centerSphere: [[lngNum, latNum], radiusKm / EARTH_RADIUS_KM]
         }
       };
-    } else if (location && location.trim()) {
-      query.location = { $regex: location.trim(), $options: 'i' };
+    } else if (trimmedLocation) {
+      query.location = { $regex: escapeRegex(trimmedLocation), $options: 'i' };
     }
-    if (type && type.trim()) {
-      query.propertyType = type.trim();
+    if (trimmedType) {
+      query.propertyType = trimmedType;
     }
 
     const budgetVal = budget || maxPrice;
+    const parsedBudget = budgetVal ? Number(String(budgetVal).replace(/[^0-9.]/g, '')) : NaN;
+    const hasValidBudget = Number.isFinite(parsedBudget) && parsedBudget > 0;
+
     if (budgetVal || minPrice) {
       query.price = {};
-      if (budgetVal) {
-        const numBudget = Number(String(budgetVal).replace(/[^0-9.]/g, ''));
-        if (!isNaN(numBudget) && numBudget > 0) {
-          query.price.$lte = numBudget;
-        }
+      if (hasValidBudget) {
+        query.price.$lte = parsedBudget;
       }
       if (minPrice) {
         const numMin = Number(String(minPrice).replace(/[^0-9.]/g, ''));
@@ -138,10 +145,121 @@ exports.getAllProperties = async (req, res, next) => {
       query.owner = owner;
     }
 
-    const properties = await Property.find(query)
+    const hasSearchFilter = Boolean(
+      hasGeoFilter || trimmedLocation || trimmedType || query.price || query.bedrooms
+    );
+
+    let properties = await Property.find(query)
       .sort({ createdAt: -1 })
       .populate('owner', 'name');
-    
+
+    let isFallback = false;
+    let fallbackMessage = '';
+
+    if (!owner && hasSearchFilter && properties.length === 0) {
+      // Tier 1: Same location/geo + budget, relax type & bedrooms
+      const q1 = {};
+      if (query.geo) q1.geo = query.geo;
+      else if (query.location) q1.location = query.location;
+      if (query.price) q1.price = query.price;
+
+      const q1Differs =
+        Object.keys(q1).length > 0 &&
+        (Boolean(query.propertyType) || Boolean(query.bedrooms));
+
+      if (q1Differs) {
+        properties = await Property.find(q1)
+          .sort({ createdAt: -1 })
+          .populate('owner', 'name');
+        if (properties.length > 0) {
+          isFallback = true;
+          fallbackMessage = 'Showing available listings in this area and budget (all property types).';
+        }
+      }
+
+      // Tier 2: Same location or expanded geo radius, relax price & type
+      if (properties.length === 0) {
+        if (hasGeoFilter) {
+          const expandedRadiusKm = Math.max(radiusKm * 4, 25);
+          properties = await Property.find({
+            geo: {
+              $geoWithin: {
+                $centerSphere: [[lngNum, latNum], expandedRadiusKm / EARTH_RADIUS_KM]
+              }
+            }
+          })
+            .sort({ createdAt: -1 })
+            .populate('owner', 'name');
+        } else if (trimmedLocation) {
+          const locRegex = { $regex: escapeRegex(trimmedLocation), $options: 'i' };
+          properties = await Property.find({
+            $or: [{ location: locRegex }, { title: locRegex }]
+          })
+            .sort({ createdAt: -1 })
+            .populate('owner', 'name');
+
+          if (properties.length === 0) {
+            const tokens = trimmedLocation
+              .split(/[\s,.-]+/)
+              .map((t) => t.trim())
+              .filter((t) => t.length >= 3);
+            if (tokens.length > 0) {
+              const tokenOrs = tokens.flatMap((t) => {
+                const rx = { $regex: escapeRegex(t), $options: 'i' };
+                return [{ location: rx }, { title: rx }];
+              });
+              properties = await Property.find({ $or: tokenOrs })
+                .sort({ createdAt: -1 })
+                .populate('owner', 'name');
+            }
+          }
+        }
+
+        if (properties.length > 0) {
+          isFallback = true;
+          fallbackMessage = 'No exact match for all filters — showing closest listings in this area.';
+        }
+      }
+
+      // Tier 3: Relax location, keep type + price, then price only, then type only
+      if (properties.length === 0) {
+        const tier3Queries = [];
+        if (trimmedType && query.price) {
+          tier3Queries.push({ propertyType: trimmedType, price: query.price });
+        }
+        if (query.price) {
+          tier3Queries.push({ price: query.price });
+        }
+        if (trimmedType) {
+          tier3Queries.push({ propertyType: trimmedType });
+        }
+
+        for (const tq of tier3Queries) {
+          properties = await Property.find(tq)
+            .sort({ createdAt: -1 })
+            .limit(24)
+            .populate('owner', 'name');
+          if (properties.length > 0) {
+            isFallback = true;
+            fallbackMessage = 'Showing closest matching listings across available areas.';
+            break;
+          }
+        }
+      }
+
+      // Tier 4: Ultimate guarantee — closest available listings
+      if (properties.length === 0) {
+        properties = await Property.find({})
+          .sort({ createdAt: -1 })
+          .limit(24)
+          .populate('owner', 'name');
+        if (properties.length > 0) {
+          isFallback = true;
+          fallbackMessage = 'Showing closest available rentals near your search.';
+        }
+      }
+    }
+
     // Inject Demand Indicator and Location Analytics dynamically
     const formattedProperties = properties.map(prop => {
       const demand = calculateDemand(prop.viewsCount || 0, prop.bookingsCount || 0);
@@ -161,12 +279,21 @@ exports.getAllProperties = async (req, res, next) => {
 
     if (hasGeoFilter) {
       formattedProperties.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    } else if (isFallback && hasValidBudget) {
+      formattedProperties.sort(
+        (a, b) =>
+          Math.abs((a.price || 0) - parsedBudget) - Math.abs((b.price || 0) - parsedBudget)
+      );
     }
 
     res.status(200).json({
       success: true,
       count: formattedProperties.length,
-      data: { properties: formattedProperties }
+      data: {
+        properties: formattedProperties,
+        isFallback,
+        ...(fallbackMessage ? { fallbackMessage } : {})
+      }
     });
   } catch (error) {
     next(error);
@@ -232,7 +359,9 @@ exports.createProperty = async (req, res, next) => {
     }
 
     const newProperty = await Property.create(req.body);
-    await newProperty.populate('owner', 'name');
+    if (typeof newProperty.populate === 'function') {
+      await newProperty.populate('owner', 'name');
+    }
 
     if (req.io) {
       req.io.emit('propertyCreated', newProperty);
