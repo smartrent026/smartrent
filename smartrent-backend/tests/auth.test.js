@@ -139,10 +139,10 @@ describe('Auth Module (TC-01 to TC-05)', () => {
     expect(loginRes.body.message).toMatch(/72/);
   });
 
-  test('rate limits auth attempts to 15 requests per minute (16th returns 429)', async () => {
+  test('BUG-03: rate limits login per IP+email to 10 requests per 15 min (11th returns 429)', async () => {
     User.findOne.mockResolvedValue(null);
 
-    for (let i = 0; i < 15; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const res = await request(app)
         .post('/api/auth/login')
         .send({ email: 'ali@example.com', password: 'Password123' });
@@ -155,5 +155,140 @@ describe('Auth Module (TC-01 to TC-05)', () => {
 
     expect(blockedRes.statusCode).toBe(429);
     expect(blockedRes.body.success).toBe(false);
+    expect(blockedRes.body.message).toMatch(/15 minutes/i);
+
+    const otherEmailRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'other@example.com', password: 'Password123' });
+    expect(otherEmailRes.statusCode).toBe(400);
+  });
+
+  test('BUG-03: 5 wrong OTPs produce per-account lockout message even after register/login traffic on same IP', async () => {
+    User.findOne.mockResolvedValue(null);
+    User.create.mockResolvedValue({
+      _id: 'u-lock',
+      name: 'Lock User',
+      email: 'lock-flow@example.com',
+      role: 'renter',
+      isVerified: false
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      await request(app).post('/api/auth/register').send({
+        name: 'Lock User',
+        email: `other-${i}@example.com`,
+        password: 'Password@123'
+      });
+      await request(app).post('/api/auth/login').send({
+        email: `other-${i}@example.com`,
+        password: 'Password@123'
+      });
+    }
+
+    const userDoc = {
+      _id: 'u-lock',
+      email: 'lock-flow@example.com',
+      isVerified: false,
+      verificationCode: 'a'.repeat(64),
+      verificationCodeExpire: Date.now() + 10 * 60 * 1000,
+      verificationAttempts: 0,
+      save: jest.fn().mockResolvedValue(true)
+    };
+    User.findOne.mockResolvedValue(userDoc);
+
+    for (let i = 0; i < 4; i += 1) {
+      const r = await request(app).post('/api/auth/verify-email').send({
+        email: 'lock-flow@example.com',
+        otp: '000000'
+      });
+      expect(r.statusCode).toBe(400);
+    }
+
+    const lockRes = await request(app).post('/api/auth/verify-email').send({
+      email: 'lock-flow@example.com',
+      otp: '000000'
+    });
+    expect(lockRes.statusCode).toBe(429);
+    expect(lockRes.body.message).toMatch(/Too many failed OTP attempts/i);
+  });
+
+  test('SEC-03 & SEC-05: register hashes OTP (SHA-256) and never logs OTP to console', async () => {
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    User.findOne.mockResolvedValue(null);
+    User.create.mockImplementation(async (doc) => ({ _id: 'u9', ...doc }));
+
+    const res = await request(app).post('/api/auth/register').send({
+      name: 'Safe User',
+      email: 'safe@example.com',
+      password: 'Password@123'
+    });
+
+    expect(res.statusCode).toBe(201);
+    const createdDoc = User.create.mock.calls[0][0];
+    expect(createdDoc.verificationCode).toMatch(/^[a-f0-9]{64}$/);
+
+    const loggedText = logSpy.mock.calls.flat().join(' ');
+    expect(loggedText).not.toMatch(/SmartRent OTP/);
+    logSpy.mockRestore();
+  });
+
+  test('SEC-05: verifyEmail locks after 5 failed OTP attempts (429)', async () => {
+    const userDoc = {
+      _id: 'u10',
+      email: 'lock@example.com',
+      isVerified: false,
+      verificationCode: 'a'.repeat(64),
+      verificationCodeExpire: Date.now() + 10 * 60 * 1000,
+      verificationAttempts: 0,
+      save: jest.fn().mockResolvedValue(true)
+    };
+    User.findOne.mockResolvedValue(userDoc);
+
+    for (let i = 0; i < 4; i += 1) {
+      const r = await request(app).post('/api/auth/verify-email').send({
+        email: 'lock@example.com',
+        otp: '000000'
+      });
+      expect(r.statusCode).toBe(400);
+    }
+
+    const lockRes = await request(app).post('/api/auth/verify-email').send({
+      email: 'lock@example.com',
+      otp: '000000'
+    });
+    expect(lockRes.statusCode).toBe(429);
+  });
+
+  test('SEC-06: googleAuth rejects ID token with mismatched audience', async () => {
+    const origId = process.env.GOOGLE_CLIENT_ID;
+    process.env.GOOGLE_CLIENT_ID = 'expected-client-id.apps.googleusercontent.com';
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        aud: 'evil-other-client-id.apps.googleusercontent.com',
+        email: 'victim@example.com',
+        email_verified: true,
+        sub: 'sub123'
+      })
+    });
+
+    const res = await request(app).post('/api/auth/google').send({ credential: 'fake-id-token' });
+    expect(res.statusCode).toBe(401);
+    expect(res.body.success).toBe(false);
+
+    fetchSpy.mockRestore();
+    if (origId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = origId;
+  });
+
+  test('SEC-14: forgot-password returns generic 200 for unknown email (no enumeration)', async () => {
+    User.findOne.mockResolvedValue(null);
+
+    const res = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'doesnotexist@example.com' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
   });
 });

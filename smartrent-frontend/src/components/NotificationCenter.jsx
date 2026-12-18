@@ -4,10 +4,8 @@ import {
   Shield, Sparkles, X, CheckCircle2 
 } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { getStoredToken, getStoredUser } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+import { getStoredUser } from '../utils/authStorage';
+import { API_BASE, SOCKET_URL, getStoredToken } from '../utils/apiConfig';
 
 const NotificationCenter = () => {
   const [notifications, setNotifications] = useState([]);
@@ -39,9 +37,12 @@ const NotificationCenter = () => {
     fetchNotifications();
 
     // ── Real-time Socket.io Notification Listener ──
-    if (currentUser?._id) {
+    if (currentUser?._id && token) {
       try {
-        const socket = io(SOCKET_URL, { autoConnect: true });
+        const socket = io(SOCKET_URL, {
+          autoConnect: true,
+          auth: { token }
+        });
         socketRef.current = socket;
 
         socket.on('connect', () => {
@@ -222,7 +223,8 @@ const NotificationCenter = () => {
               {notifications.length > 0 && (
                 <button
                   onClick={clearAllNotifications}
-                  className="text-[11px] font-medium text-slate-400 hover:text-rose-400 transition"
+                  className="text-[11px] font-medium hover:text-[var(--danger)] transition"
+                  style={{ color: 'var(--ink-soft)' }}
                   title="Clear all notifications"
                 >
                   Clear
@@ -235,7 +237,7 @@ const NotificationCenter = () => {
           <div className="max-h-80 overflow-y-auto divide-y" style={{ borderColor: 'var(--border-soft)' }}>
             {notifications.length === 0 ? (
               <div className="py-12 px-6 text-center space-y-2">
-                <Bell className="w-8 h-8 mx-auto opacity-30 text-slate-400" />
+                <Bell className="w-8 h-8 mx-auto opacity-30" style={{ color: 'var(--ink-faint)' }} />
                 <p className="text-xs font-semibold" style={{ color: 'var(--ink)' }}>No notifications right now</p>
                 <p className="text-[11px]" style={{ color: 'var(--ink-faint)' }}>
                   You'll be alerted here for bookings, approvals, and messages.
@@ -246,7 +248,7 @@ const NotificationCenter = () => {
                 <div
                   key={n._id}
                   onClick={() => !n.isRead && markSingleAsRead(n._id)}
-                  className="p-3 text-xs transition cursor-pointer flex items-start gap-2.5 group relative hover:bg-slate-500/5"
+                  className="p-3 text-xs transition cursor-pointer flex items-start gap-2.5 group relative hover:bg-[var(--surface-tint)]/40"
                   style={{
                     background: !n.isRead ? 'var(--brand-soft)' : 'transparent',
                     color: 'var(--ink)'
@@ -259,7 +261,10 @@ const NotificationCenter = () => {
 
                   {/* Text & Timestamp */}
                   <div className="flex-1 overflow-hidden pr-6">
-                    <p className={`leading-snug text-xs ${!n.isRead ? 'font-bold' : 'font-normal text-slate-300'}`}>
+                    <p
+                      className={`leading-snug text-xs ${!n.isRead ? 'font-bold' : 'font-normal'}`}
+                      style={{ color: !n.isRead ? 'var(--ink)' : 'var(--ink-soft)' }}
+                    >
                       {n.message || n.text || n.title}
                     </p>
                     <span className="text-[10px] block mt-1 font-medium" style={{ color: 'var(--ink-faint)' }}>
@@ -270,7 +275,8 @@ const NotificationCenter = () => {
                   {/* Actions: Delete notification */}
                   <button
                     onClick={(e) => deleteSingleNotification(e, n._id)}
-                    className="absolute right-2 top-3 p-1 rounded text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition"
+                    className="absolute right-2 top-3 p-1 rounded hover:text-[var(--danger)] opacity-0 group-hover:opacity-100 transition"
+                    style={{ color: 'var(--ink-faint)' }}
                     title="Delete notification"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, MapPin, Trash2, Bed, Bath, ArrowRight, Building, Loader2, Sparkles } from 'lucide-react';
-import { getStoredToken } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
 
 const SavedProperties = () => {
   const [saved, setSaved] = useState([]);
@@ -151,6 +149,12 @@ const SavedProperties = () => {
                     </span>
                   )}
 
+                  {p.status === 'Rented' && (
+                    <span className="badge badge-danger absolute bottom-2.5 left-2.5 z-10 shadow-sm">
+                      Rented
+                    </span>
+                  )}
+
                   {/* Remove Button on Image */}
                   <button
                     disabled={isRemoving}
@@ -177,7 +181,7 @@ const SavedProperties = () => {
                     </div>
 
                     <p className="font-extrabold text-base" style={{ color: 'var(--brand)' }}>
-                      PKR {p.price?.toLocaleString()}<span className="text-xs font-normal text-slate-400">/mo</span>
+                      PKR {p.price?.toLocaleString()}<span className="text-xs font-normal" style={{ color: 'var(--ink-faint)' }}>/mo</span>
                     </p>
 
                     <p className="flex items-center text-xs truncate" style={{ color: 'var(--ink-soft)' }}>

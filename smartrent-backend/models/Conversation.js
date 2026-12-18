@@ -28,5 +28,7 @@ const conversationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+conversationSchema.index({ tenant: 1, landlord: 1 }, { unique: true });
+
 const Conversation = mongoose.model('Conversation', conversationSchema);
 module.exports = Conversation;

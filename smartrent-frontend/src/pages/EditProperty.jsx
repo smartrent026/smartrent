@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Pencil, Upload, X, Sparkles, ArrowLeft, Loader2 } from 'lucide-react';
-import { getStoredUser, getStoredToken } from '../utils/authStorage';
+import { getStoredUser } from '../utils/authStorage';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
 import LocationPickerMap from '../components/LocationPickerMap';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const EditProperty = () => {
   const { id } = useParams();

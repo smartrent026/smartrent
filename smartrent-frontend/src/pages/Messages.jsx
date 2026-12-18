@@ -1,10 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { Send, User, MessageSquare } from 'lucide-react';
-import { getStoredUser, getStoredToken } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+import { getStoredUser } from '../utils/authStorage';
+import { API_BASE, SOCKET_URL, getStoredToken } from '../utils/apiConfig';
 
 const socket = io(SOCKET_URL, { autoConnect: false });
 
@@ -26,9 +24,12 @@ const Messages = () => {
   }, [messages]);
 
   useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+
+    socket.auth = { token };
     socket.connect();
 
-    const token = localStorage.getItem('token');
     fetch(`${API_BASE}/messaging/conversations`, {
       headers: { Authorization: `Bearer ${token}` }
     })
@@ -48,7 +49,8 @@ const Messages = () => {
 
   useEffect(() => {
     if (!activeConv) return;
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
+    if (!token) return;
 
     socket.emit('joinConversation', activeConv._id);
 
@@ -81,7 +83,8 @@ const Messages = () => {
     e.preventDefault();
     if (!text.trim() || !activeConv) return;
 
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
+    if (!token) return;
     const tempText = text;
     setText('');
 

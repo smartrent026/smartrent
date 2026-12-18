@@ -11,7 +11,9 @@ function mockQuery(resolveValue) {
     populate: jest.fn(() => query),
     sort: jest.fn(() => query),
     select: jest.fn(() => query),
+    skip: jest.fn(() => query),
     limit: jest.fn(() => query),
+    lean: jest.fn(() => resolveValue),
     then: (resolve, reject) => Promise.resolve(resolveValue).then(resolve, reject),
     catch: (reject) => Promise.resolve(resolveValue).catch(reject)
   };

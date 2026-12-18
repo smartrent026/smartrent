@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Bookmark, Loader2 } from 'lucide-react';
+import { Bookmark } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { showToast } from '../utils/toast';
 
 const BookmarkButton = ({
   propertyId,
@@ -25,9 +25,9 @@ const BookmarkButton = ({
     e.preventDefault();
     e.stopPropagation();
 
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     if (!token) {
-      alert('Please log in to save properties to your favorites.');
+      showToast('Please log in to save properties to your favorites.', 'error');
       navigate('/login');
       return;
     }
@@ -55,7 +55,7 @@ const BookmarkButton = ({
         // Revert on failure
         setSaved(previousState);
         if (onToggle) onToggle(propertyId, previousState);
-        alert(data.message || 'Failed to update saved status');
+        showToast(data.message || 'Failed to update saved status', 'error');
       } else {
         setSaved(data.saved);
         if (onToggle) onToggle(propertyId, data.saved);

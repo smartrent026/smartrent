@@ -17,35 +17,39 @@ const sendEmail = async (options) => {
   const brevoApiKey = process.env.BREVO_API_KEY;
   if (brevoApiKey) {
     try {
-      const senderEmail = process.env.BREVO_SENDER_EMAIL || 'umaribrahim220099@gmail.com';
-      const senderName = process.env.BREVO_SENDER_NAME || 'SmartRent.AI';
-
-      const payload = {
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: toEmail }],
-        subject: subject,
-        htmlContent: html,
-        textContent: text || undefined
-      };
-
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'api-key': brevoApiKey,
-          'Content-Type': 'application/json',
-          'accept': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.messageId) {
-        console.log(`[Brevo Sent] Email to ${toEmail} delivered successfully. ID: ${data.messageId}`);
-        return { success: true, provider: 'brevo', messageId: data.messageId };
+      const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.SMTP_EMAIL;
+      if (!senderEmail) {
+        console.warn('[Brevo Warning] BREVO_SENDER_EMAIL is not configured; skipping Brevo delivery.');
       } else {
-        console.error(`[Brevo API Error] Failed for ${toEmail}:`, data);
-        // Fall through to other providers if available
+        const senderName = process.env.BREVO_SENDER_NAME || 'SmartRent.AI';
+
+        const payload = {
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: toEmail }],
+          subject: subject,
+          htmlContent: html,
+          textContent: text || undefined
+        };
+
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': brevoApiKey,
+            'Content-Type': 'application/json',
+            'accept': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+
+        if (res.ok && data.messageId) {
+          console.log(`[Brevo Sent] Email to ${toEmail} delivered successfully. ID: ${data.messageId}`);
+          return { success: true, provider: 'brevo', messageId: data.messageId };
+        } else {
+          console.error(`[Brevo API Error] Failed for ${toEmail}:`, data);
+          // Fall through to other providers if available
+        }
       }
     } catch (brevoErr) {
       console.error(`[Brevo Network Error] ${brevoErr.message}`);

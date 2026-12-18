@@ -1,9 +1,24 @@
 const Notification = require('../models/Notification');
+const { parsePagination, buildPaginationMeta } = require('../utils/pagination');
 
 exports.getNotifications = async (req, res, next) => {
   try {
-    const notifications = await Notification.find({ user: req.user._id }).sort({ createdAt: -1 });
-    res.status(200).json({ success: true, data: { notifications } });
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 12, maxLimit: 100 });
+    const filter = { user: req.user._id };
+    const notifications = await Notification.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
+    const counted = await Notification.countDocuments(filter);
+    const total = Number.isFinite(counted) ? counted : notifications.length;
+
+    res.status(200).json({
+      success: true,
+      data: {
+        notifications,
+        pagination: buildPaginationMeta({ page, limit, total })
+      }
+    });
   } catch (error) {
     next(error);
   }

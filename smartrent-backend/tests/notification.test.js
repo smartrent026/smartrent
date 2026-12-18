@@ -4,6 +4,7 @@ jest.mock('../models/User');
 jest.mock('../models/Property');
 jest.mock('../models/Booking');
 jest.mock('../models/Notification');
+jest.mock('../utils/sendEmail', () => jest.fn().mockResolvedValue({ messageId: 'test-id' }));
 
 const User = require('../models/User');
 const Property = require('../models/Property');
@@ -21,15 +22,21 @@ describe('Notification Module (TC-19)', () => {
 
   // TC-19: System generates a notification (here: triggered by a new booking request)
   test('TC-19: a notification is created and delivered to the property owner', async () => {
-    User.findById.mockResolvedValue({ _id: RENTER_ID, role: 'renter' });
-    Property.findById.mockResolvedValue({
-      _id: 'p1',
-      title: 'Lahore Apartment',
-      owner: OWNER_ID,
-      bookingsCount: 0,
-      save: jest.fn().mockResolvedValue(true)
-    });
-    Booking.create.mockResolvedValue({ _id: 'b1', property: 'p1', renter: RENTER_ID });
+    User.findById.mockResolvedValue({ _id: RENTER_ID, role: 'renter', name: 'Ali', email: 'ali@test.com' });
+    Property.findById.mockReturnValue(
+      mockQuery({
+        _id: 'p1',
+        title: 'Lahore Apartment',
+        location: 'Lahore',
+        price: 40000,
+        status: 'Available',
+        owner: { _id: OWNER_ID, name: 'Owner', email: 'owner@test.com' },
+        bookingsCount: 0,
+        save: jest.fn().mockResolvedValue(true)
+      })
+    );
+    Booking.findOne.mockResolvedValue(null);
+    Booking.create.mockResolvedValue({ _id: 'b1', property: 'p1', renter: RENTER_ID, totalPrice: 40000 });
     Notification.create.mockResolvedValue({
       _id: 'n1',
       user: OWNER_ID,

@@ -5,9 +5,7 @@ import {
   Clock, CheckCircle, XCircle, Pencil
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { getStoredToken } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState({ totalUsers: 0, totalProperties: 0, totalBookings: 0, totalRevenue: 0 });
@@ -42,17 +40,17 @@ const AdminDashboard = () => {
       if (statsData.success) setStats(statsData.data);
 
       // Fetch users
-      const usersRes = await fetch(`${API_BASE}/admin/users`, { headers });
+      const usersRes = await fetch(`${API_BASE}/admin/users?limit=200`, { headers });
       const usersData = await usersRes.json();
       if (usersData.success) setUsers(usersData.data.users || []);
 
       // Fetch properties
-      const propsRes = await fetch(`${API_BASE}/admin/properties`, { headers });
+      const propsRes = await fetch(`${API_BASE}/admin/properties?limit=500`, { headers });
       const propsData = await propsRes.json();
       if (propsData.success) setProperties(propsData.data.properties || []);
 
       // Fetch bookings
-      const bookingsRes = await fetch(`${API_BASE}/admin/bookings`, { headers });
+      const bookingsRes = await fetch(`${API_BASE}/admin/bookings?limit=200`, { headers });
       const bookingsData = await bookingsRes.json();
       if (bookingsData.success) setBookings(bookingsData.data.bookings || []);
     } catch (err) {
@@ -251,45 +249,57 @@ const AdminDashboard = () => {
       <div className="flex items-center gap-2 border-b overflow-x-auto no-scrollbar" style={{ borderColor: 'var(--border)' }}>
         <button
           onClick={() => setActiveTab('users')}
-          className={`flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap ${
+          className="flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap"
+          style={
             activeTab === 'users'
-              ? 'border-indigo-500 text-indigo-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
         >
           <Users className="w-4 h-4" />
           <span>User Roles</span>
-          <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1 bg-slate-800 text-slate-300">
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
+            style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
+          >
             {users.length}
           </span>
         </button>
 
         <button
           onClick={() => setActiveTab('properties')}
-          className={`flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap ${
+          className="flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap"
+          style={
             activeTab === 'properties'
-              ? 'border-indigo-500 text-indigo-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
         >
           <Home className="w-4 h-4" />
           <span>Property Listings & Delete</span>
-          <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1 bg-slate-800 text-slate-300">
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
+            style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
+          >
             {properties.length}
           </span>
         </button>
 
         <button
           onClick={() => setActiveTab('bookings')}
-          className={`flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap ${
+          className="flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition -mb-px whitespace-nowrap"
+          style={
             activeTab === 'bookings'
-              ? 'border-indigo-500 text-indigo-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+              ? { borderColor: 'var(--brand)', color: 'var(--brand)' }
+              : { borderColor: 'transparent', color: 'var(--ink-soft)' }
+          }
         >
           <Calendar className="w-4 h-4" />
           <span>Bookings & Delete</span>
-          <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1 bg-slate-800 text-slate-300">
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full font-semibold ml-1"
+            style={{ background: 'var(--surface-tint)', color: 'var(--ink-soft)' }}
+          >
             {bookings.length}
           </span>
         </button>
@@ -347,7 +357,7 @@ const AdminDashboard = () => {
                     const isChanging = actionLoading === `role-${u._id}`;
                     const isDeleting = actionLoading === `user-del-${u._id}`;
                     return (
-                      <tr key={u._id} className="hover:bg-slate-500/5 transition">
+                      <tr key={u._id} className="hover:bg-[var(--surface-tint)]/40 transition">
                         <td className="px-4 py-3 font-semibold" style={{ color: 'var(--ink)' }}>
                           <div className="flex items-center gap-2.5">
                             <span className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
@@ -457,23 +467,28 @@ const AdminDashboard = () => {
                   {filteredProperties.map((p) => {
                     const isDeleting = actionLoading === `prop-del-${p._id}`;
                     return (
-                      <tr key={p._id} className="hover:bg-slate-500/5 transition">
+                      <tr key={p._id} className="hover:bg-[var(--surface-tint)]/40 transition">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             <div className="w-11 h-11 rounded-lg overflow-hidden shrink-0 border" style={{ background: 'var(--surface-tint)', borderColor: 'var(--border)' }}>
                               {p.images && p.images[0] ? (
                                 <img src={p.images[0]} alt={p.title} className="w-full h-full object-cover" />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-slate-500">
+                                <div className="w-full h-full flex items-center justify-center" style={{ color: 'var(--ink-faint)' }}>
                                   <Building className="w-5 h-5" />
                                 </div>
                               )}
                             </div>
                             <div className="overflow-hidden max-w-[220px]">
                               <p className="font-bold text-xs truncate" style={{ color: 'var(--ink)' }}>{p.title}</p>
-                              <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mt-1 ${
-                                p.status === 'Available' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-500/10 text-slate-400'
-                              }`}>
+                              <span
+                                className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mt-1"
+                                style={
+                                  p.status === 'Rented'
+                                    ? { background: 'var(--danger-soft)', color: 'var(--danger)' }
+                                    : { background: 'var(--success-soft)', color: 'var(--success)' }
+                                }
+                              >
                                 {p.status || 'Available'}
                               </span>
                             </div>
@@ -481,7 +496,7 @@ const AdminDashboard = () => {
                         </td>
                         <td className="px-4 py-3 text-xs" style={{ color: 'var(--ink-soft)' }}>
                           <span className="flex items-center gap-1 truncate max-w-[150px]">
-                            <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                            <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ink-faint)' }} />
                             {p.location}
                           </span>
                         </td>
@@ -490,11 +505,11 @@ const AdminDashboard = () => {
                         </td>
                         <td className="px-4 py-3 text-xs">
                           <span className="font-medium" style={{ color: 'var(--ink)' }}>{p.propertyType || 'Apartment'}</span>
-                          <span className="text-slate-500 text-[11px] block">{p.bedrooms || 1} Bed · {p.bathrooms || 1} Bath</span>
+                          <span className="text-[11px] block" style={{ color: 'var(--ink-faint)' }}>{p.bedrooms || 1} Bed · {p.bathrooms || 1} Bath</span>
                         </td>
                         <td className="px-4 py-3 text-xs" style={{ color: 'var(--ink-soft)' }}>
-                          <p className="font-semibold text-slate-300">{p.owner?.name || 'Unknown'}</p>
-                          <p className="text-[10px] text-slate-500">{p.owner?.email || 'N/A'}</p>
+                          <p className="font-semibold" style={{ color: 'var(--ink)' }}>{p.owner?.name || 'Unknown'}</p>
+                          <p className="text-[10px]" style={{ color: 'var(--ink-faint)' }}>{p.owner?.email || 'N/A'}</p>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
@@ -587,31 +602,31 @@ const AdminDashboard = () => {
                   {filteredBookings.map((b) => {
                     const isDeleting = actionLoading === `booking-del-${b._id}`;
                     return (
-                      <tr key={b._id} className="hover:bg-slate-500/5 transition">
+                      <tr key={b._id} className="hover:bg-[var(--surface-tint)]/40 transition">
                         <td className="px-4 py-3">
                           <div className="max-w-[200px]">
                             <p className="font-bold text-xs truncate" style={{ color: 'var(--ink)' }}>
                               {b.property?.title || 'Unknown Property'}
                             </p>
-                            <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                            <span className="text-[10px] flex items-center gap-1 mt-0.5 truncate" style={{ color: 'var(--ink-faint)' }}>
                               <MapPin className="w-3 h-3 shrink-0" />
                               {b.property?.location || 'N/A'}
                             </span>
                           </div>
                         </td>
                         <td className="px-4 py-3 text-xs" style={{ color: 'var(--ink-soft)' }}>
-                          <p className="font-semibold text-slate-300">{b.renter?.name || 'Unknown Renter'}</p>
-                          <p className="text-[10px] text-slate-500">{b.renter?.email || 'N/A'}</p>
+                          <p className="font-semibold" style={{ color: 'var(--ink)' }}>{b.renter?.name || 'Unknown Renter'}</p>
+                          <p className="text-[10px]" style={{ color: 'var(--ink-faint)' }}>{b.renter?.email || 'N/A'}</p>
                         </td>
                         <td className="px-4 py-3 text-xs font-extrabold" style={{ color: 'var(--brand)' }}>
                           {b.totalPrice ? `${b.totalPrice.toLocaleString()} PKR` : 'N/A'}
                         </td>
                         <td className="px-4 py-3 text-[11px]" style={{ color: 'var(--ink-faint)' }}>
-                          <p className="font-medium text-slate-300">
+                          <p className="font-medium" style={{ color: 'var(--ink)' }}>
                             {b.startDate ? new Date(b.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'} – {b.endDate ? new Date(b.endDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
                           </p>
                           {b.createdAt && (
-                            <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                            <span className="text-[10px] flex items-center gap-1 mt-0.5" style={{ color: 'var(--ink-faint)' }}>
                               <Clock className="w-3 h-3 shrink-0" />
                               Booked: {new Date(b.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(b.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
                             </span>

@@ -57,17 +57,27 @@ const notifyUser = async ({
   }
 };
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Reusable clean HTML template for SmartRent emails
  */
 const generateEmailTemplate = ({ title, preheader, contentHtml, actionUrl, actionText }) => {
+  const safeTitle = escapeHtml(title);
   return `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${safeTitle}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0b0f17; color: #f1f5f9; margin: 0; padding: 24px; }
     .card { max-width: 560px; margin: 0 auto; background-color: #111827; border: 1px solid #1e293b; border-radius: 16px; padding: 32px; box-shadow: 0 12px 32px rgba(0,0,0,0.4); }
@@ -83,7 +93,7 @@ const generateEmailTemplate = ({ title, preheader, contentHtml, actionUrl, actio
 <body>
   <div class="card">
     <div class="brand">SmartRent<span>.AI</span></div>
-    <h2>${title}</h2>
+    <h2>${safeTitle}</h2>
     ${contentHtml}
     ${actionUrl && actionText ? `<p><a href="${actionUrl}" class="btn">${actionText}</a></p>` : ''}
     <div class="footer">
@@ -98,5 +108,6 @@ const generateEmailTemplate = ({ title, preheader, contentHtml, actionUrl, actio
 
 module.exports = {
   notifyUser,
-  generateEmailTemplate
+  generateEmailTemplate,
+  escapeHtml
 };

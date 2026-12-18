@@ -1,6 +1,7 @@
 const Property = require('../models/Property');
 const Groq = require('groq-sdk');
 const { toFile } = require('groq-sdk');
+const config = require('../config/index');
 
 // Lazy Groq client getter
 let _groq = null;
@@ -51,7 +52,7 @@ const callLLM = async ({ prompt, systemPrompt, jsonMode = false, maxTokens = 150
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'HTTP-Referer': 'http://localhost:5173',
+        'HTTP-Referer': config.clientUrl,
         'X-Title': 'SmartRent AI',
         'Content-Type': 'application/json'
       },
@@ -66,19 +67,24 @@ const callLLM = async ({ prompt, systemPrompt, jsonMode = false, maxTokens = 150
   throw new Error('No AI provider configured');
 };
 
+function escapeRegex(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // Build flexible location query matching area and city
 const buildLocationFilter = (area, city) => {
   const terms = [];
   if (area) {
     area.split(/\s+/).forEach(w => {
       const clean = w.trim().toLowerCase();
-      if (clean.length > 2) terms.push(clean);
+      if (clean.length > 2) terms.push(escapeRegex(clean));
     });
   }
   if (city) {
     city.split(/\s+/).forEach(w => {
       const clean = w.trim().toLowerCase();
-      if (clean.length > 2 && !terms.includes(clean)) terms.push(clean);
+      const escaped = escapeRegex(clean);
+      if (clean.length > 2 && !terms.includes(escaped)) terms.push(escaped);
     });
   }
 
@@ -218,7 +224,7 @@ You are the SmartRent AI property assistant. Answer the user question in the sam
 
     // 3rd attempt: If still 0 results and an area was specified, try wider search in city
     if (matchingProperties.length === 0 && extraction.city) {
-      const cityFilter = { ...baseFilter, location: { $regex: extraction.city, $options: 'i' } };
+      const cityFilter = { ...baseFilter, location: { $regex: escapeRegex(extraction.city), $options: 'i' } };
       matchingProperties = await Property.find(cityFilter).sort({ price: 1 }).limit(3);
       isExactMatch = false;
     }

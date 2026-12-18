@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KeyRound, Mail, Lock, Eye, EyeOff, ArrowLeft, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { MAX_PASSWORD_BYTES, validateStrongPassword } from '../utils/passwordPolicy';
+import { API_BASE } from '../utils/apiConfig';
 
 const ForgotPassword = () => {
   const navigate = useNavigate();
@@ -18,8 +19,6 @@ const ForgotPassword = () => {
   const [successMsg, setSuccessMsg] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resending, setResending] = useState(false);
-
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
   useEffect(() => {
     let timer;
@@ -179,7 +178,7 @@ const ForgotPassword = () => {
         )}
 
         {successMsg && (
-          <div className="p-3 rounded-xl text-xs font-medium text-center flex items-center justify-center gap-1.5" style={{ background: '#ecfdf5', color: '#047857' }}>
+          <div className="p-3 rounded-xl text-xs font-medium text-center flex items-center justify-center gap-1.5" style={{ background: 'var(--success-soft)', color: 'var(--success)' }}>
             <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
             <span>{successMsg}</span>
           </div>

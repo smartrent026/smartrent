@@ -1,16 +1,19 @@
+const getClientIp = (req) => req.ip || req.socket?.remoteAddress || 'unknown';
+
 /**
  * Creates a fixed-window in-memory rate limiter middleware.
  */
 function createRateLimiter({
   windowMs = 60 * 1000,
   max = 15,
-  message = 'Too many attempts. Please try again after 1 minute.'
+  message = 'Too many attempts. Please try again after 1 minute.',
+  keyGenerator = getClientIp
 } = {}) {
   const hits = new Map();
 
   const middleware = (req, res, next) => {
     const now = Date.now();
-    const key = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = keyGenerator(req);
     let entry = hits.get(key);
 
     if (!entry || now > entry.resetAt) {
@@ -47,14 +50,63 @@ function createRateLimiter({
   return middleware;
 }
 
-const authRateLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
+const loginAndForgotRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyGenerator: (req) =>
+    `${getClientIp(req)}:${String(req.body?.email || '').trim().toLowerCase()}`,
+  message: 'Too many login or password reset attempts. Please wait 15 minutes and try again.'
+});
+
+const registerAndResendRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
   max: 15,
-  message: 'Too many authentication attempts. Please wait 1 minute and try again.'
+  keyGenerator: getClientIp,
+  message: 'Too many registration or OTP resend requests. Please wait 15 minutes and try again.'
+});
+
+const otpVerifyRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyGenerator: getClientIp,
+  message: 'Too many verification attempts. Please wait 15 minutes and try again.'
+});
+
+const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: 'Too many authentication attempts. Please wait 15 minutes and try again.'
+});
+
+const baseAuthReset = authRateLimiter.reset;
+function resetAuthRateLimiters() {
+  loginAndForgotRateLimiter.reset();
+  registerAndResendRateLimiter.reset();
+  otpVerifyRateLimiter.reset();
+  baseAuthReset();
+}
+authRateLimiter.reset = resetAuthRateLimiters;
+
+const chatRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Too many chat requests. Please wait a minute and try again.'
+});
+
+const rentPredictionRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: 'Too many rent prediction requests. Please wait a minute and try again.'
 });
 
 module.exports = {
   createRateLimiter,
-  authRateLimiter
+  authRateLimiter,
+  loginAndForgotRateLimiter,
+  registerAndResendRateLimiter,
+  otpVerifyRateLimiter,
+  resetAuthRateLimiters,
+  chatRateLimiter,
+  rentPredictionRateLimiter
 };
 

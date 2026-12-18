@@ -1,5 +1,29 @@
 const Property = require('../models/Property');
+const Booking = require('../models/Booking');
+const SavedProperty = require('../models/SavedProperty');
 const { calculateDemand, calculateLocationScore } = require('../utils/analyticsHelper');
+const { parsePagination, buildPaginationMeta } = require('../utils/pagination');
+
+const ALLOWED_PROPERTY_FIELDS = [
+  'title',
+  'description',
+  'price',
+  'location',
+  'bedrooms',
+  'bathrooms',
+  'propertyType',
+  'status'
+];
+
+function pickAllowedPropertyFields(body = {}) {
+  const picked = {};
+  for (const field of ALLOWED_PROPERTY_FIELDS) {
+    if (body[field] !== undefined) {
+      picked[field] = body[field];
+    }
+  }
+  return picked;
+}
 
 const EARTH_RADIUS_KM = 6378.1;
 const VIEW_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per viewer per property
@@ -149,9 +173,17 @@ exports.getAllProperties = async (req, res, next) => {
       hasGeoFilter || trimmedLocation || trimmedType || query.price || query.bedrooms
     );
 
-    let properties = await Property.find(query)
-      .sort({ createdAt: -1 })
-      .populate('owner', 'name');
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 12, maxLimit: 500 });
+    const hasCustomLimit = req.query.limit !== undefined || req.query.page !== undefined;
+
+    let propertiesQuery = Property.find(query).sort({ createdAt: -1 });
+    if (!hasGeoFilter && hasCustomLimit) {
+      propertiesQuery = propertiesQuery.skip(skip).limit(limit);
+    } else if (!hasGeoFilter && !owner) {
+      propertiesQuery = propertiesQuery.skip(skip).limit(limit);
+    }
+
+    let properties = await propertiesQuery.populate('owner', 'name');
 
     let isFallback = false;
     let fallbackMessage = '';
@@ -286,11 +318,19 @@ exports.getAllProperties = async (req, res, next) => {
       );
     }
 
+    const counted = isFallback ? formattedProperties.length : await Property.countDocuments(query);
+    const total = Number.isFinite(counted) ? counted : formattedProperties.length;
+    const pagedProperties =
+      hasGeoFilter || isFallback
+        ? formattedProperties.slice(skip, skip + limit)
+        : formattedProperties;
+
     res.status(200).json({
       success: true,
-      count: formattedProperties.length,
+      count: pagedProperties.length,
       data: {
-        properties: formattedProperties,
+        properties: pagedProperties,
+        pagination: buildPaginationMeta({ page, limit, total }),
         isFallback,
         ...(fallbackMessage ? { fallbackMessage } : {})
       }
@@ -337,8 +377,6 @@ exports.getPropertyById = async (req, res, next) => {
 // 3. Create Property (Owner/Admin) - WITH MULTER/CLOUDINARY
 exports.createProperty = async (req, res, next) => {
   try {
-    req.body.owner = req.user._id;
-
     const priceNum = Number(req.body.price);
     if (isNaN(priceNum) || priceNum <= 0) {
       return res.status(400).json({
@@ -347,18 +385,24 @@ exports.createProperty = async (req, res, next) => {
       });
     }
 
+    const propertyPayload = {
+      ...pickAllowedPropertyFields(req.body),
+      owner: req.user._id,
+      price: priceNum
+    };
+
     if (req.files && req.files.length > 0) {
-      req.body.images = req.files.map(file => file.path);
+      propertyPayload.images = req.files.map(file => file.path);
     } else {
-      req.body.images = [];
+      propertyPayload.images = [];
     }
 
     const geoPoint = parseGeoFromBody(req.body);
     if (geoPoint) {
-      req.body.geo = geoPoint;
+      propertyPayload.geo = geoPoint;
     }
 
-    const newProperty = await Property.create(req.body);
+    const newProperty = await Property.create(propertyPayload);
     if (typeof newProperty.populate === 'function') {
       await newProperty.populate('owner', 'name');
     }
@@ -390,6 +434,8 @@ exports.updateProperty = async (req, res, next) => {
       throw new Error('Not authorized to update this property');
     }
 
+    const updatePayload = pickAllowedPropertyFields(req.body);
+
     if (req.body.price !== undefined) {
       const priceNum = Number(req.body.price);
       if (isNaN(priceNum) || priceNum <= 0) {
@@ -398,6 +444,7 @@ exports.updateProperty = async (req, res, next) => {
           message: 'Monthly rent must be a positive number (at least 1 PKR)'
         });
       }
+      updatePayload.price = priceNum;
     }
 
     // Handle image updates
@@ -419,16 +466,14 @@ exports.updateProperty = async (req, res, next) => {
       updatedImages.push(...newImages);
     }
 
-    req.body.images = updatedImages;
-    delete req.body.existingImages;
-    delete req.body.owner;
+    updatePayload.images = updatedImages;
 
     const geoPoint = parseGeoFromBody(req.body);
     if (geoPoint) {
-      req.body.geo = geoPoint;
+      updatePayload.geo = geoPoint;
     }
 
-    property = await Property.findByIdAndUpdate(req.params.id, req.body, {
+    property = await Property.findByIdAndUpdate(req.params.id, updatePayload, {
       new: true,
       runValidators: true
     });
@@ -457,6 +502,8 @@ exports.deleteProperty = async (req, res, next) => {
     }
 
     await Property.findByIdAndDelete(req.params.id);
+    await Booking.deleteMany({ property: req.params.id });
+    await SavedProperty.deleteMany({ property: req.params.id });
 
     res.status(200).json({
       success: true,

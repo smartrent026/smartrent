@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Building2, Mail, Lock, Eye, EyeOff, KeyRound, ArrowLeft, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { setStoredAuth } from '../utils/authStorage';
 import { MAX_PASSWORD_BYTES } from '../utils/passwordPolicy';
+import { API_BASE } from '../utils/apiConfig';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -12,6 +13,7 @@ const Login = () => {
   const [error, setError] = useState(() => location.state?.idleMessage || '');
   const [successMsg, setSuccessMsg] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
 
   // Verification step state
   const [step, setStep] = useState('login'); // 'login' | 'otp'
@@ -21,7 +23,6 @@ const Login = () => {
   const [resending, setResending] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
   const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
   useEffect(() => {
@@ -81,7 +82,7 @@ const Login = () => {
             });
             const data = await res.json();
             if (data.success && data.token) {
-              setStoredAuth(data.token, data.user);
+              setStoredAuth(data.token, data.user, { rememberMe });
               navigate('/');
             } else {
               setError(data.message || 'Google sign-in failed.');
@@ -119,7 +120,7 @@ const Login = () => {
       const data = await res.json();
 
       if (data.success && data.token) {
-        setStoredAuth(data.token, data.user);
+        setStoredAuth(data.token, data.user, { rememberMe });
         navigate('/');
       } else if (data.needsVerification || res.status === 403) {
         // Trigger verification step
@@ -159,7 +160,7 @@ const Login = () => {
       const data = await res.json();
 
       if (data.success && data.token) {
-        setStoredAuth(data.token, data.user);
+        setStoredAuth(data.token, data.user, { rememberMe });
         navigate('/');
       } else {
         setError(data.message || 'Invalid or expired OTP. Please try again.');
@@ -229,7 +230,7 @@ const Login = () => {
         )}
 
         {successMsg && (
-          <div className="p-3 rounded-xl text-xs font-medium text-center flex items-center justify-center gap-1.5" style={{ background: '#ecfdf5', color: '#047857' }}>
+          <div className="p-3 rounded-xl text-xs font-medium text-center flex items-center justify-center gap-1.5" style={{ background: 'var(--success-soft)', color: 'var(--success)' }}>
             <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
             <span>{successMsg}</span>
           </div>
@@ -323,6 +324,19 @@ const Login = () => {
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none" style={{ color: 'var(--ink-soft)' }}>
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded cursor-pointer"
+                  style={{ accentColor: 'var(--brand)' }}
+                />
+                <span>Remember me</span>
+              </label>
             </div>
 
             <button type="submit" disabled={loading} className="btn btn-primary btn-block btn-lg">

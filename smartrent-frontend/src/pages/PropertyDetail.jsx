@@ -7,9 +7,9 @@ import {
 import PropertyAnalyticsBadge from '../components/PropertyAnalyticsBadge';
 import BookmarkButton from '../components/BookmarkButton';
 import PropertyMiniMap from '../components/PropertyMiniMap';
-import { getStoredUser, getStoredToken } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { getStoredUser } from '../utils/authStorage';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { showToast } from '../utils/toast';
 
 const PropertyFairRentBadge = ({ property }) => {
   const [estimatedRent, setEstimatedRent] = useState(null);
@@ -147,9 +147,12 @@ const PropertyDetail = () => {
   };
 
   const handleBook = () => {
+    if (property?.status === 'Rented') {
+      return;
+    }
     const token = getStoredToken();
     if (!token) {
-      alert('Please log in as a renter to book properties');
+      showToast('Please log in as a renter to book properties', 'error');
       navigate('/login');
       return;
     }
@@ -161,7 +164,7 @@ const PropertyDetail = () => {
     e.preventDefault();
     const token = getStoredToken();
     if (!token) {
-      alert('Please log in as a renter to book properties');
+      showToast('Please log in as a renter to book properties', 'error');
       navigate('/login');
       return;
     }
@@ -169,7 +172,7 @@ const PropertyDetail = () => {
     const s = new Date(bookingStart);
     const eDate = new Date(bookingEnd);
     if (eDate <= s) {
-      alert('Move-out date must be after move-in date');
+      showToast('Move-out date must be after move-in date', 'error');
       return;
     }
 
@@ -192,10 +195,10 @@ const PropertyDetail = () => {
       if (data.success) {
         setBookingSuccess(true);
       } else {
-        alert(data.message || 'Failed to submit booking');
+        showToast(data.message || 'Failed to submit booking', 'error');
       }
     } catch (err) {
-      alert('Error booking property');
+      showToast('Error booking property', 'error');
     } finally {
       setBookingSubmitting(false);
     }
@@ -204,11 +207,11 @@ const PropertyDetail = () => {
   const handleMessageOwner = async () => {
     const token = getStoredToken();
     if (!token) {
-      alert('Please log in to message the owner');
+      showToast('Please log in to message the owner', 'error');
       return;
     }
     if (!property?.owner?._id) {
-      alert('Owner information is not available for this listing');
+      showToast('Owner information is not available for this listing', 'error');
       return;
     }
 
@@ -227,10 +230,10 @@ const PropertyDetail = () => {
         const conversation = data.data?.conversation || data.conversation || data.data;
         navigate('/messages', { state: { openConversationId: conversation?._id } });
       } else {
-        alert(data.message || 'Failed to start conversation');
+        showToast(data.message || 'Failed to start conversation', 'error');
       }
     } catch (err) {
-      alert('Error starting conversation with owner');
+      showToast('Error starting conversation with owner', 'error');
     } finally {
       setMessaging(false);
     }
@@ -248,14 +251,14 @@ const PropertyDetail = () => {
       });
       const data = await res.json();
       if (data.success) {
-        alert('Listing deleted successfully');
+        showToast('Listing deleted successfully', 'success');
         navigate('/properties');
       } else {
-        alert(data.message || 'Failed to delete property');
+        showToast(data.message || 'Failed to delete property', 'error');
       }
     } catch (err) {
       console.error(err);
-      alert('Error deleting property');
+      showToast('Error deleting property', 'error');
     }
   };
 
@@ -313,9 +316,14 @@ const PropertyDetail = () => {
           <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mb-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded ${
-                  property.status === 'Rented' ? 'bg-slate-500/10 text-slate-400' : 'bg-emerald-500/10 text-emerald-500'
-                }`}>
+                <span
+                  className="inline-block text-[10px] font-bold px-2 py-0.5 rounded"
+                  style={
+                    property.status === 'Rented'
+                      ? { background: 'var(--danger-soft)', color: 'var(--danger)' }
+                      : { background: 'var(--success-soft)', color: 'var(--success)' }
+                  }
+                >
                   {property.status || 'Available'}
                 </span>
                 {canManage && (
@@ -356,8 +364,12 @@ const PropertyDetail = () => {
                     buttonVariant="button"
                     className="h-11 px-4"
                   />
-                  <button onClick={handleBook} className="btn btn-primary btn-lg flex-1 sm:flex-none">
-                    Book now
+                  <button
+                    onClick={handleBook}
+                    disabled={property.status === 'Rented'}
+                    className="btn btn-primary btn-lg flex-1 sm:flex-none"
+                  >
+                    {property.status === 'Rented' ? 'Currently rented' : 'Book now'}
                   </button>
                 </div>
               )}
@@ -447,7 +459,8 @@ const PropertyDetail = () => {
                 setShowBookingModal(false);
                 setBookingSuccess(false);
               }}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+              className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-[var(--surface-tint)] transition"
+              style={{ color: 'var(--ink-soft)' }}
               aria-label="Close"
             >
               <X className="w-5 h-5" />

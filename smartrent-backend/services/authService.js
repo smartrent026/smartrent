@@ -4,6 +4,19 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const sendEmail = require('../utils/sendEmail');
 const { validatePasswordLength, validateStrongPassword } = require('../utils/passwordValidator');
+const config = require('../config/index');
+
+const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCK_MS = 15 * 60 * 1000;
+
+function generateOtp() {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+function hashOtp(otp) {
+  return crypto.createHash('sha256').update(String(otp)).digest('hex');
+}
 
 // --- LOGIN SERVICE ---
 exports.loginUser = async (email, password) => {
@@ -46,120 +59,13 @@ exports.loginUser = async (email, password) => {
 
   const token = jwt.sign(
     { id: user._id, role: user.role },
-    process.env.JWT_SECRET || 'my_super_secret_jwt_key',
+    config.jwt.secret,
     { expiresIn: '7d' }
   );
 
   return {
     token,
     user: { _id: user._id, name: user.name, email: user.email, role: user.role }
-  };
-};
-
-// --- GOOGLE LOGIN SERVICE ---
-exports.googleLogin = async ({ credential, accessToken }) => {
-  let profile = null;
-
-  if (credential) {
-    const res = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
-    );
-    if (!res.ok) {
-      const error = new Error('Invalid Google ID token');
-      error.statusCode = 401;
-      throw error;
-    }
-    const data = await res.json();
-    if (process.env.GOOGLE_CLIENT_ID && data.aud !== process.env.GOOGLE_CLIENT_ID) {
-      const error = new Error('Google token audience mismatch');
-      error.statusCode = 401;
-      throw error;
-    }
-    if (!data.email || (data.email_verified !== true && data.email_verified !== 'true')) {
-      const error = new Error('Google account email is not verified');
-      error.statusCode = 400;
-      throw error;
-    }
-    profile = {
-      googleId: data.sub,
-      email: data.email,
-      name: data.name,
-      picture: data.picture
-    };
-  } else if (accessToken) {
-    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-    if (!res.ok) {
-      const error = new Error('Invalid Google access token');
-      error.statusCode = 401;
-      throw error;
-    }
-    const data = await res.json();
-    if (!data.email || data.email_verified === false) {
-      const error = new Error('Google account email is not verified');
-      error.statusCode = 400;
-      throw error;
-    }
-    profile = {
-      googleId: data.sub,
-      email: data.email,
-      name: data.name,
-      picture: data.picture
-    };
-  }
-
-  if (!profile || !profile.email) {
-    const error = new Error('Could not retrieve Google account info');
-    error.statusCode = 400;
-    throw error;
-  }
-
-  const cleanEmail = profile.email.toLowerCase().trim();
-  let user = await User.findOne({ email: cleanEmail });
-
-  if (user) {
-    let changed = false;
-    if (!user.googleId && profile.googleId) {
-      user.googleId = profile.googleId;
-      changed = true;
-    }
-    if (!user.isVerified) {
-      user.isVerified = true;
-      changed = true;
-    }
-    if (!user.profileImage && profile.picture) {
-      user.profileImage = profile.picture;
-      changed = true;
-    }
-    if (changed) await user.save();
-  } else {
-    user = await User.create({
-      name: profile.name || cleanEmail.split('@')[0],
-      email: cleanEmail,
-      googleId: profile.googleId,
-      authProvider: 'google',
-      profileImage: profile.picture || undefined,
-      role: 'renter',
-      isVerified: true
-    });
-  }
-
-  const token = jwt.sign(
-    { id: user._id, role: user.role },
-    process.env.JWT_SECRET || 'my_super_secret_jwt_key',
-    { expiresIn: '7d' }
-  );
-
-  return {
-    token,
-    user: {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      profileImage: user.profileImage
-    }
   };
 };
 
@@ -181,7 +87,6 @@ exports.registerUser = async (name, email, password, role) => {
 
   const cleanEmail = email ? email.toLowerCase().trim() : '';
 
-  // 1. Check if user already exists
   const existingUser = await User.findOne({ email: cleanEmail });
   if (existingUser && existingUser.isVerified) {
     const error = new Error('User with this email already exists');
@@ -189,38 +94,33 @@ exports.registerUser = async (name, email, password, role) => {
     throw error;
   }
 
-  // Generate 6 digit OTP & 10 min expiration
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  const otpExpire = Date.now() + 10 * 60 * 1000;
+  const otp = generateOtp();
+  const otpHash = hashOtp(otp);
+  const otpExpire = Date.now() + OTP_EXPIRY_MS;
 
   let user;
   if (existingUser && !existingUser.isVerified) {
-    // Reuse and update unverified account
     existingUser.name = name;
-    existingUser.password = password; // Will be hashed by pre('save') hook
+    existingUser.password = password;
     existingUser.role = safeRole;
-    existingUser.verificationCode = otp;
+    existingUser.verificationCode = otpHash;
     existingUser.verificationCodeExpire = otpExpire;
+    existingUser.verificationAttempts = 0;
+    existingUser.verificationLockUntil = undefined;
     user = await existingUser.save();
   } else {
-    // Create new user (pre('save') hook handles password hashing)
     user = await User.create({
       name,
       email: cleanEmail,
       password,
       role: safeRole,
       isVerified: false,
-      verificationCode: otp,
-      verificationCodeExpire: otpExpire
+      verificationCode: otpHash,
+      verificationCodeExpire: otpExpire,
+      verificationAttempts: 0
     });
   }
 
-  // Always log OTP to server console for instant local development/debugging visibility
-  console.log(`\n=========================================`);
-  console.log(`[SmartRent OTP] Code for ${user.email}: [ ${otp} ]`);
-  console.log(`=========================================\n`);
-
-  // 3. Send OTP via email in background (instant non-blocking response)
   sendEmail({
     email: user.email,
     subject: 'SmartRent Email Verification OTP',
@@ -250,27 +150,19 @@ exports.resendOTP = async (email) => {
   const cleanEmail = email ? email.toLowerCase().trim() : '';
   const user = await User.findOne({ email: cleanEmail });
 
-  if (!user) {
-    const error = new Error('No account found with this email address.');
-    error.statusCode = 404;
-    throw error;
+  if (!user || user.isVerified) {
+    return {
+      message: 'If an unverified account exists with this email, a new verification code has been sent.',
+      email: cleanEmail
+    };
   }
 
-  if (user.isVerified) {
-    const error = new Error('This account is already verified. Please log in.');
-    error.statusCode = 400;
-    throw error;
-  }
-
-  // Generate fresh 6-digit OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  user.verificationCode = otp;
-  user.verificationCodeExpire = Date.now() + 10 * 60 * 1000;
+  const otp = generateOtp();
+  user.verificationCode = hashOtp(otp);
+  user.verificationCodeExpire = Date.now() + OTP_EXPIRY_MS;
+  user.verificationAttempts = 0;
+  user.verificationLockUntil = undefined;
   await user.save();
-
-  console.log(`\n=========================================`);
-  console.log(`[SmartRent OTP Resend] Code for ${user.email}: [ ${otp} ]`);
-  console.log(`=========================================\n`);
 
   sendEmail({
     email: user.email,
@@ -291,7 +183,7 @@ exports.resendOTP = async (email) => {
   });
 
   return {
-    message: 'A new verification code has been sent to your email.',
+    message: 'If an unverified account exists with this email, a new verification code has been sent.',
     email: user.email
   };
 };
@@ -301,13 +193,42 @@ exports.verifyEmail = async (email, otp) => {
   const cleanEmail = email ? email.toLowerCase().trim() : '';
   const cleanOtp = otp ? otp.toString().trim() : '';
 
-  const user = await User.findOne({ 
-    email: cleanEmail,
-    verificationCode: cleanOtp,
-    verificationCodeExpire: { $gt: Date.now() }
-  });
-
+  const user = await User.findOne({ email: cleanEmail });
   if (!user) {
+    const error = new Error('Invalid or expired OTP. Please check the code or request a new one.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (user.isVerified) {
+    const error = new Error('This account is already verified. Please log in.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (user.verificationLockUntil && new Date(user.verificationLockUntil).getTime() > Date.now()) {
+    const error = new Error('Too many failed OTP attempts. Please try again in 15 minutes or request a new OTP.');
+    error.statusCode = 429;
+    throw error;
+  }
+
+  const incomingHash = hashOtp(cleanOtp);
+  const isExpired = !user.verificationCodeExpire || Number(user.verificationCodeExpire) <= Date.now();
+  const isMatch = Boolean(user.verificationCode && user.verificationCode === incomingHash);
+
+  if (!isMatch || isExpired) {
+    user.verificationAttempts = (user.verificationAttempts || 0) + 1;
+    if (user.verificationAttempts >= MAX_OTP_ATTEMPTS) {
+      user.verificationLockUntil = new Date(Date.now() + OTP_LOCK_MS);
+    }
+    await user.save();
+
+    if (user.verificationAttempts >= MAX_OTP_ATTEMPTS) {
+      const error = new Error('Too many failed OTP attempts. Account verification locked for 15 minutes.');
+      error.statusCode = 429;
+      throw error;
+    }
+
     const error = new Error('Invalid or expired OTP. Please check the code or request a new one.');
     error.statusCode = 400;
     throw error;
@@ -316,12 +237,13 @@ exports.verifyEmail = async (email, otp) => {
   user.isVerified = true;
   user.verificationCode = undefined;
   user.verificationCodeExpire = undefined;
+  user.verificationAttempts = 0;
+  user.verificationLockUntil = undefined;
   await user.save();
 
-  // Generate Token for auto-login after verification
   const token = jwt.sign(
     { id: user._id, role: user.role },
-    process.env.JWT_SECRET || 'my_super_secret_jwt_key',
+    config.jwt.secret,
     { expiresIn: '7d' }
   );
 
@@ -333,6 +255,13 @@ exports.verifyEmail = async (email, otp) => {
 
 // --- GOOGLE LOGIN SERVICE ---
 exports.googleLogin = async ({ credential, accessToken }) => {
+  const googleClientId = process.env.GOOGLE_CLIENT_ID;
+  if (!googleClientId) {
+    const error = new Error('Google OAuth is not configured on the server');
+    error.statusCode = 500;
+    throw error;
+  }
+
   let profile = null;
 
   if (credential) {
@@ -345,7 +274,7 @@ exports.googleLogin = async ({ credential, accessToken }) => {
       throw error;
     }
     const data = await res.json();
-    if (process.env.GOOGLE_CLIENT_ID && data.aud !== process.env.GOOGLE_CLIENT_ID) {
+    if (data.aud !== googleClientId && data.azp !== googleClientId) {
       const error = new Error('Google token audience mismatch');
       error.statusCode = 401;
       throw error;
@@ -362,6 +291,21 @@ exports.googleLogin = async ({ credential, accessToken }) => {
       picture: data.picture
     };
   } else if (accessToken) {
+    const tokenInfoRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+    );
+    if (!tokenInfoRes.ok) {
+      const error = new Error('Invalid Google access token');
+      error.statusCode = 401;
+      throw error;
+    }
+    const tokenInfo = await tokenInfoRes.json();
+    if (tokenInfo.aud !== googleClientId && tokenInfo.azp !== googleClientId) {
+      const error = new Error('Google token audience mismatch');
+      error.statusCode = 401;
+      throw error;
+    }
+
     const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` }
     });
@@ -422,7 +366,7 @@ exports.googleLogin = async ({ credential, accessToken }) => {
 
   const token = jwt.sign(
     { id: user._id, role: user.role },
-    process.env.JWT_SECRET || 'my_super_secret_jwt_key',
+    config.jwt.secret,
     { expiresIn: '7d' }
   );
 
@@ -442,26 +386,21 @@ exports.googleLogin = async ({ credential, accessToken }) => {
 exports.forgotPassword = async (email) => {
   const cleanEmail = email ? email.toLowerCase().trim() : '';
   const user = await User.findOne({ email: cleanEmail });
-  
+
   if (!user) {
-    const error = new Error('No account found with this email address');
-    error.statusCode = 404;
-    throw error;
+    return {
+      message: 'If an account exists with this email, a verification code has been sent.',
+      email: cleanEmail
+    };
   }
 
-  // Generate 6-digit OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  
-  // Set expire (10 minutes)
-  user.resetPasswordToken = otp;
-  user.resetPasswordExpire = Date.now() + 10 * 60 * 1000;
+  const otp = generateOtp();
+  user.resetPasswordToken = hashOtp(otp);
+  user.resetPasswordExpire = Date.now() + OTP_EXPIRY_MS;
+  user.resetPasswordAttempts = 0;
+  user.resetPasswordLockUntil = undefined;
   await user.save();
 
-  console.log(`\n=========================================`);
-  console.log(`[SmartRent Password Reset OTP] Code for ${user.email}: [ ${otp} ]`);
-  console.log(`=========================================\n`);
-
-  // Send reset OTP non-blocking
   sendEmail({
     email: user.email,
     subject: 'SmartRent Password Reset OTP',
@@ -481,7 +420,7 @@ exports.forgotPassword = async (email) => {
   });
 
   return {
-    message: 'Verification code sent successfully. Please check your email.',
+    message: 'If an account exists with this email, a verification code has been sent.',
     email: user.email
   };
 };
@@ -498,22 +437,46 @@ exports.resetPasswordWithOtp = async (email, otp, newPassword) => {
   const cleanEmail = email ? email.toLowerCase().trim() : '';
   const cleanOtp = otp ? otp.toString().trim() : '';
 
-  const user = await User.findOne({
-    email: cleanEmail,
-    resetPasswordToken: cleanOtp,
-    resetPasswordExpire: { $gt: Date.now() }
-  });
-
+  const user = await User.findOne({ email: cleanEmail });
   if (!user) {
     const error = new Error('Invalid or expired verification code. Please check the code or request a new one.');
     error.statusCode = 400;
     throw error;
   }
 
-  // Set new password (the pre-save hook will hash it automatically)
+  if (user.resetPasswordLockUntil && new Date(user.resetPasswordLockUntil).getTime() > Date.now()) {
+    const error = new Error('Too many failed verification attempts. Please try again in 15 minutes or request a new code.');
+    error.statusCode = 429;
+    throw error;
+  }
+
+  const incomingHash = hashOtp(cleanOtp);
+  const isExpired = !user.resetPasswordExpire || Number(user.resetPasswordExpire) <= Date.now();
+  const isMatch = Boolean(user.resetPasswordToken && user.resetPasswordToken === incomingHash);
+
+  if (!isMatch || isExpired) {
+    user.resetPasswordAttempts = (user.resetPasswordAttempts || 0) + 1;
+    if (user.resetPasswordAttempts >= MAX_OTP_ATTEMPTS) {
+      user.resetPasswordLockUntil = new Date(Date.now() + OTP_LOCK_MS);
+    }
+    await user.save();
+
+    if (user.resetPasswordAttempts >= MAX_OTP_ATTEMPTS) {
+      const error = new Error('Too many failed verification attempts. Reset locked for 15 minutes.');
+      error.statusCode = 429;
+      throw error;
+    }
+
+    const error = new Error('Invalid or expired verification code. Please check the code or request a new one.');
+    error.statusCode = 400;
+    throw error;
+  }
+
   user.password = newPassword;
   user.resetPasswordToken = undefined;
   user.resetPasswordExpire = undefined;
+  user.resetPasswordAttempts = 0;
+  user.resetPasswordLockUntil = undefined;
   await user.save();
 
   return {
@@ -531,7 +494,7 @@ exports.resetPassword = async (resetToken, newPassword) => {
   }
 
   const user = await User.findOne({
-    resetPasswordToken: resetToken,
+    resetPasswordToken: hashOtp(resetToken),
     resetPasswordExpire: { $gt: Date.now() }
   });
 
@@ -544,5 +507,9 @@ exports.resetPassword = async (resetToken, newPassword) => {
   user.password = newPassword;
   user.resetPasswordToken = undefined;
   user.resetPasswordExpire = undefined;
+  user.resetPasswordAttempts = 0;
+  user.resetPasswordLockUntil = undefined;
   await user.save();
+
+  return { message: 'Password updated successfully' };
 };

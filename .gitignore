@@ -38,3 +38,8 @@ test_*.html
 *.cjs
 *.mjs.tmp
 
+# Scraped datasets & local bulk images (contain third-party PII)
+*.csv
+zameen_rentals_lahore_*.csv
+zameen_images_part*/
+

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Pencil, Trash2, ExternalLink, PlusSquare, Building, MapPin, Loader2, ArrowLeftRight } from 'lucide-react';
-import { getStoredUser, getStoredToken, setStoredUser, clearStoredAuth } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { getStoredUser, setStoredUser, clearStoredAuth } from '../utils/authStorage';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { showToast } from '../utils/toast';
 
 const Profile = () => {
   const location = useLocation();
@@ -37,7 +37,7 @@ const Profile = () => {
   const fetchMyListings = async (userId) => {
     setLoadingListings(true);
     try {
-      const res = await fetch(`${API_BASE}/properties?owner=${userId}&_t=${Date.now()}`, {
+      const res = await fetch(`${API_BASE}/properties?owner=${userId}&limit=100&_t=${Date.now()}`, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -60,7 +60,7 @@ const Profile = () => {
       return;
     }
     setDeletingId(propId);
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     try {
       const res = await fetch(`${API_BASE}/properties/${propId}`, {
         method: 'DELETE',
@@ -69,12 +69,13 @@ const Profile = () => {
       const data = await res.json();
       if (data.success) {
         setMyListings(prev => prev.filter(p => p._id !== propId));
+        showToast('Listing deleted successfully', 'success');
       } else {
-        alert(data.message || 'Failed to delete listing');
+        showToast(data.message || 'Failed to delete listing', 'error');
       }
     } catch (err) {
       console.error(err);
-      alert('Error deleting listing');
+      showToast('Error deleting listing', 'error');
     } finally {
       setDeletingId(null);
     }
@@ -82,7 +83,7 @@ const Profile = () => {
 
   const handleUpdate = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     try {
       const res = await fetch(`${API_BASE}/users/profile`, {
         method: 'PUT',
@@ -339,9 +340,14 @@ const Profile = () => {
                           <h4 className="font-semibold text-sm truncate" style={{ color: 'var(--ink)' }}>
                             {prop.title}
                           </h4>
-                          <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded shrink-0 ${
-                            prop.status === 'Rented' ? 'bg-slate-500/10 text-slate-400' : 'bg-emerald-500/10 text-emerald-500'
-                          }`}>
+                          <span
+                            className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                            style={
+                              prop.status === 'Rented'
+                                ? { background: 'var(--danger-soft)', color: 'var(--danger)' }
+                                : { background: 'var(--success-soft)', color: 'var(--success)' }
+                            }
+                          >
                             {prop.status || 'Available'}
                           </span>
                         </div>

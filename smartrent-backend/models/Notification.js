@@ -24,5 +24,7 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+notificationSchema.index({ user: 1, createdAt: -1 });
+
 const Notification = mongoose.model('Notification', notificationSchema);
 module.exports = Notification;

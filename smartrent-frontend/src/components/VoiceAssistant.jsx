@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Mic, MicOff, Sparkles, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE } from '../utils/apiConfig';
 
 const VoiceAssistant = () => {
   const [isListening, setIsListening] = useState(false);
@@ -22,8 +23,6 @@ const VoiceAssistant = () => {
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
-
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
   useEffect(() => {
     return () => {

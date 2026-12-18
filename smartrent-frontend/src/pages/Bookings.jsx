@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, MapPin, Trash2, Loader2, CheckCircle, XCircle, Clock, Building, ArrowRight } from 'lucide-react';
-import { getStoredUser, getStoredToken } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { getStoredUser } from '../utils/authStorage';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { showToast } from '../utils/toast';
 
 const Bookings = () => {
   const [bookings, setBookings] = useState([]);
@@ -34,7 +34,7 @@ const Bookings = () => {
   }, []);
 
   const handleStatusUpdate = async (id, status) => {
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     setActionLoading(`status-${id}`);
     try {
       const res = await fetch(`${API_BASE}/bookings/${id}/status`, {
@@ -58,7 +58,7 @@ const Bookings = () => {
 
   const handleDeleteBooking = async (id) => {
     if (!window.confirm('Are you sure you want to cancel and delete this booking?')) return;
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     setActionLoading(`del-${id}`);
     try {
       const res = await fetch(`${API_BASE}/bookings/${id}`, {
@@ -68,12 +68,13 @@ const Bookings = () => {
       const data = await res.json();
       if (data.success) {
         setBookings((prev) => prev.filter((b) => b._id !== id));
+        showToast('Booking deleted successfully', 'success');
       } else {
-        alert(data.message || 'Failed to delete booking');
+        showToast(data.message || 'Failed to delete booking', 'error');
       }
     } catch (err) {
       console.error('Delete booking error:', err);
-      alert('Error deleting booking');
+      showToast('Error deleting booking', 'error');
     } finally {
       setActionLoading(null);
     }

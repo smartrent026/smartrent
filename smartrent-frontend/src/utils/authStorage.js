@@ -1,50 +1,96 @@
-// Safe localStorage helper for user authentication state
+// Safe storage helper supporting both localStorage (Remember me) and sessionStorage
 
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 const LAST_ACTIVITY_KEY = 'lastActivityAt';
 
-export const getStoredUser = () => {
+const getStorageProviders = () => {
+  const stores = [];
   try {
-    const raw = localStorage.getItem('user');
-    if (!raw || raw === 'undefined' || raw === 'null' || raw === '[object Object]') {
-      return {};
-    }
-    const parsed = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null ? parsed : {};
-  } catch (e) {
-    console.warn('[authStorage] Invalid user in localStorage, resetting:', e.message);
-    try { localStorage.removeItem('user'); } catch (_) {}
-    return {};
-  }
+    if (typeof window !== 'undefined' && window.localStorage) stores.push(window.localStorage);
+  } catch (_) {}
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) stores.push(window.sessionStorage);
+  } catch (_) {}
+  return stores;
 };
 
-export const getStoredToken = () => {
+const readValidToken = (storage) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = storage.getItem('token');
     if (!token || token === 'undefined' || token === 'null') {
+      if (token === 'undefined' || token === 'null') {
+        try { storage.removeItem('token'); } catch (_) {}
+      }
       return null;
     }
     return token;
-  } catch (e) {
-    try { localStorage.removeItem('token'); } catch (_) {}
+  } catch (_) {
+    try { storage.removeItem('token'); } catch (_) {}
     return null;
   }
 };
 
-export const setStoredAuth = (token, user) => {
+const getStorageWithToken = () => {
+  for (const storage of getStorageProviders()) {
+    if (readValidToken(storage)) return storage;
+  }
+  return null;
+};
+
+export const getStoredUser = () => {
+  const activeStorage = getStorageWithToken();
+  const candidates = activeStorage ? [activeStorage] : getStorageProviders();
+
+  for (const storage of candidates) {
+    try {
+      const raw = storage.getItem('user');
+      if (!raw || raw === 'undefined' || raw === 'null' || raw === '[object Object]') {
+        continue;
+      }
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === 'object' && parsed !== null) {
+        return parsed;
+      }
+    } catch (e) {
+      console.warn('[authStorage] Invalid user in storage, resetting:', e.message);
+      try { storage.removeItem('user'); } catch (_) {}
+    }
+  }
+  return {};
+};
+
+export const getStoredToken = () => {
+  for (const storage of getStorageProviders()) {
+    const token = readValidToken(storage);
+    if (token) return token;
+  }
+  return null;
+};
+
+export const setStoredAuth = (token, user, options = {}) => {
+  const remember = typeof options === 'boolean' ? options : options?.rememberMe !== false;
   try {
+    const target = remember ? window.localStorage : window.sessionStorage;
+    const other = remember ? window.sessionStorage : window.localStorage;
+
+    try {
+      other.removeItem('token');
+      other.removeItem('user');
+      other.removeItem(LAST_ACTIVITY_KEY);
+    } catch (_) {}
+
     if (token && token !== 'undefined') {
-      localStorage.setItem('token', token);
-      localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+      target.setItem('token', token);
+      target.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
     } else {
-      localStorage.removeItem('token');
-      localStorage.removeItem(LAST_ACTIVITY_KEY);
+      target.removeItem('token');
+      target.removeItem(LAST_ACTIVITY_KEY);
     }
 
     if (user && typeof user === 'object') {
-      localStorage.setItem('user', JSON.stringify(user));
+      target.setItem('user', JSON.stringify(user));
     } else {
-      localStorage.removeItem('user');
+      target.removeItem('user');
     }
     window.dispatchEvent(new Event('auth-user-updated'));
   } catch (e) {
@@ -54,10 +100,11 @@ export const setStoredAuth = (token, user) => {
 
 export const setStoredUser = (user) => {
   try {
+    const target = getStorageWithToken() || window.localStorage;
     if (user && typeof user === 'object') {
-      localStorage.setItem('user', JSON.stringify(user));
+      target.setItem('user', JSON.stringify(user));
     } else {
-      localStorage.removeItem('user');
+      target.removeItem('user');
     }
     window.dispatchEvent(new Event('auth-user-updated'));
   } catch (e) {
@@ -67,16 +114,18 @@ export const setStoredUser = (user) => {
 
 export const touchActivity = () => {
   try {
-    if (getStoredToken()) {
-      localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+    const storage = getStorageWithToken();
+    if (storage) {
+      storage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
     }
   } catch (_) {}
 };
 
 export const isSessionIdleExpired = () => {
   try {
-    if (!getStoredToken()) return false;
-    const raw = localStorage.getItem(LAST_ACTIVITY_KEY);
+    const storage = getStorageWithToken();
+    if (!storage) return false;
+    const raw = storage.getItem(LAST_ACTIVITY_KEY);
     if (!raw) return false;
     const last = Number(raw);
     if (!Number.isFinite(last)) return false;
@@ -87,10 +136,14 @@ export const isSessionIdleExpired = () => {
 };
 
 export const clearStoredAuth = () => {
+  for (const storage of getStorageProviders()) {
+    try {
+      storage.removeItem('token');
+      storage.removeItem('user');
+      storage.removeItem(LAST_ACTIVITY_KEY);
+    } catch (_) {}
+  }
   try {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    localStorage.removeItem(LAST_ACTIVITY_KEY);
     window.dispatchEvent(new Event('auth-user-updated'));
   } catch (_) {}
 };

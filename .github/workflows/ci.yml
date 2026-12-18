@@ -1,0 +1,48 @@
+name: SmartRent.AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Tests & Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: smartrent-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: smartrent-backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+          MONGO_URI: mongodb://localhost:27017/smartrent_ci
+          NODE_ENV: test
+      - run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    name: Frontend Lint, Build & Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: smartrent-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: smartrent-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm audit --audit-level=high
+

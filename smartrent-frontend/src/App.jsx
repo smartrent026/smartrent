@@ -20,6 +20,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import ErrorBoundary from './components/ErrorBoundary';
 import IdleLogoutHandler from './components/IdleLogoutHandler';
+import ToastContainer from './components/ToastContainer';
 import { getStoredToken, getStoredUser } from './utils/authStorage';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
@@ -68,6 +69,7 @@ function App() {
       <IdleLogoutHandler />
       <div className="app-shell flex flex-col justify-between font-sans min-h-screen">
         <Navbar />
+        <ToastContainer />
         <MainLayout>
           <Routes>
             <Route path="/" element={<Home />} />

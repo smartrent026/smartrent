@@ -19,10 +19,9 @@ import {
 import PropertyAnalyticsBadge from '../components/PropertyAnalyticsBadge';
 import BookmarkButton from '../components/BookmarkButton';
 import PropertiesRadiusMap from '../components/PropertiesRadiusMap';
-import { getStoredToken } from '../utils/authStorage';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { showToast } from '../utils/toast';
 import { searchAddress } from '../utils/geocoding';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const Properties = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,6 +29,8 @@ const Properties = () => {
 
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1, hasMore: false });
   const [error, setError] = useState('');
   const [isFallback, setIsFallback] = useState(false);
   const [fallbackMessage, setFallbackMessage] = useState('');
@@ -89,11 +90,15 @@ const Properties = () => {
     setSavedIds((prev) => (isSaved ? [...prev, id] : prev.filter((x) => x !== id)));
   };
 
-  const fetchProperties = async ({ loc, type, price, geoCenter, radius }) => {
-    setLoading(true);
+  const fetchProperties = async ({ loc, type, price, geoCenter, radius, page = 1, append = false }) => {
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+      setIsFallback(false);
+      setFallbackMessage('');
+    }
     setError('');
-    setIsFallback(false);
-    setFallbackMessage('');
     try {
       const params = new URLSearchParams();
       if (geoCenter && Number.isFinite(geoCenter.lat) && Number.isFinite(geoCenter.lng)) {
@@ -106,6 +111,8 @@ const Properties = () => {
       if (type && type.trim()) params.set('type', type.trim());
       const cleanPrice = price ? String(price).replace(/[^0-9.]/g, '') : '';
       if (cleanPrice) params.set('budget', cleanPrice);
+      params.set('page', String(page));
+      params.set('limit', '12');
       params.set('_t', Date.now().toString());
 
       const request = async (targetUrl) => {
@@ -122,6 +129,7 @@ const Properties = () => {
         if (!data.success) throw new Error(data.message || 'Failed to load listings');
         return {
           list: data.data?.properties || data.properties || [],
+          pagination: data.data?.pagination || null,
           fallback: Boolean(data.data?.isFallback),
           message: data.data?.fallbackMessage || ''
         };
@@ -141,8 +149,8 @@ const Properties = () => {
       );
 
       // Frontend safety net: if a filtered search still returned 0, fetch general listings
-      if (result.list.length === 0 && hasAnyFilter) {
-        const fallbackRes = await request(`${API_BASE}/properties?_t=${Date.now()}`);
+      if (!append && result.list.length === 0 && hasAnyFilter) {
+        const fallbackRes = await request(`${API_BASE}/properties?limit=12&_t=${Date.now()}`);
         let fallbackList = fallbackRes.list;
         const targetBudget = cleanPrice ? Number(cleanPrice) : NaN;
         if (Number.isFinite(targetBudget) && targetBudget > 0) {
@@ -152,23 +160,36 @@ const Properties = () => {
           );
         }
         result = {
-          list: fallbackList.slice(0, 24),
+          list: fallbackList,
+          pagination: fallbackRes.pagination,
           fallback: fallbackList.length > 0,
           message: 'Showing closest available rentals near your search.'
         };
       }
 
-      setProperties(result.list);
+      setProperties((prev) => (append ? [...prev, ...result.list] : result.list));
+      if (result.pagination) {
+        setPagination(result.pagination);
+      } else {
+        setPagination({
+          page,
+          limit: 12,
+          total: result.list.length,
+          totalPages: 1,
+          hasMore: false
+        });
+      }
       setIsFallback(result.fallback);
       setFallbackMessage(result.message);
     } catch (err) {
       console.error('Failed to fetch properties:', err);
-      setProperties([]);
+      if (!append) setProperties([]);
       setIsFallback(false);
       setFallbackMessage('');
       setError(err?.message || 'Could not reach the server.');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
@@ -310,7 +331,7 @@ const Properties = () => {
 
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
+      showToast('Geolocation is not supported by your browser.', 'error');
       return;
     }
     setLocating(true);
@@ -333,7 +354,7 @@ const Properties = () => {
       },
       () => {
         setLocating(false);
-        alert('Could not get your location. Please allow location permission or click on the map.');
+        showToast('Could not get your location. Please allow location permission or click on the map.', 'error');
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
@@ -385,10 +406,23 @@ const Properties = () => {
     });
   };
 
+  const handleLoadMore = () => {
+    if (loadingMore || !pagination.hasMore) return;
+    fetchProperties({
+      loc: searchParams.get('location') || '',
+      type: searchParams.get('type') || '',
+      price: searchParams.get('maxPrice') || searchParams.get('budget') || '',
+      geoCenter: center,
+      radius: radiusKm,
+      page: (pagination.page || 1) + 1,
+      append: true
+    });
+  };
+
   const handleBook = async (propertyId, price) => {
     const token = getStoredToken();
     if (!token) {
-      alert('Please log in as a renter to book properties');
+      showToast('Please log in as a renter to book properties', 'error');
       return;
     }
     try {
@@ -407,13 +441,13 @@ const Properties = () => {
       });
       const data = await res.json();
       if (data.success) {
-        alert('Booking request submitted successfully!');
+        showToast('Booking request submitted successfully!', 'success');
       } else {
-        alert(data.message || 'Failed to submit booking');
+        showToast(data.message || 'Failed to submit booking', 'error');
       }
     } catch (err) {
       console.error(err);
-      alert('Error booking property');
+      showToast('Error booking property', 'error');
     }
   };
 
@@ -424,7 +458,7 @@ const Properties = () => {
       {location.state?.message && (
         <div
           className="mb-5 p-3.5 rounded-xl flex items-center gap-2 text-sm font-semibold"
-          style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}
+          style={{ background: 'var(--success-soft)', color: 'var(--success)', border: '1px solid var(--success)' }}
         >
           <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
           <span>{location.state.message}</span>
@@ -445,7 +479,7 @@ const Properties = () => {
                 ? 'Listings could not be loaded'
                 : isFallback
                 ? `${properties.length} closest listing${properties.length === 1 ? '' : 's'} shown`
-                : `${properties.length} listing${properties.length === 1 ? '' : 's'} found`}
+                : `Showing ${properties.length} of ${pagination.total || properties.length} listing${(pagination.total || properties.length) === 1 ? '' : 's'}`}
               {center && !loading && !isFallback && ` within ${radiusKm} km`}
               {hasActiveFilters && !loading && !isFallback && ' (filtered)'}
             </p>
@@ -561,7 +595,8 @@ const Properties = () => {
               step="1"
               value={radiusKm}
               onChange={(e) => handleRadiusChange(Number(e.target.value))}
-              className="w-full accent-[#8b5a2b] cursor-pointer"
+              className="w-full cursor-pointer"
+              style={{ accentColor: 'var(--brand)' }}
             />
           </div>
 
@@ -621,9 +656,18 @@ const Properties = () => {
         {/* Left: Listings */}
         <div className={`${mapMinimized ? 'lg:col-span-9' : 'lg:col-span-7'} ${mobileView === 'map' ? 'hidden lg:block' : 'block'}`}>
           {loading ? (
-            <p className="text-sm py-12 text-center" style={{ color: 'var(--ink-faint)' }}>
-              Loading listings…
-            </p>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div key={n} className="tag-card animate-pulse flex flex-col">
+                  <div className="h-44" style={{ background: 'var(--surface-tint)' }} />
+                  <div className="p-4 space-y-2.5">
+                    <div className="h-4 rounded w-3/4" style={{ background: 'var(--surface-tint-strong)' }} />
+                    <div className="h-3 rounded w-1/2" style={{ background: 'var(--surface-tint)' }} />
+                    <div className="h-3 rounded w-full" style={{ background: 'var(--surface-tint)' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : error ? (
             <div className="surface p-10 text-center space-y-3">
               <p className="text-base font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
@@ -683,6 +727,7 @@ const Properties = () => {
                         'https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=800&q=60'
                       }
                       alt={p.title}
+                      loading="lazy"
                       className="w-full h-full object-cover"
                     />
                     <BookmarkButton
@@ -691,6 +736,11 @@ const Properties = () => {
                       onToggle={handleBookmarkToggle}
                       className="absolute top-2.5 right-2.5 z-10"
                     />
+                    {p.status === 'Rented' && (
+                      <span className="badge badge-danger absolute top-2.5 left-2.5 z-10 shadow-sm">
+                        Rented
+                      </span>
+                    )}
                     {typeof p.distanceKm === 'number' && (
                       <span
                         className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm"
@@ -740,15 +790,34 @@ const Properties = () => {
                       </Link>
                       <button
                         onClick={() => handleBook(p._id, p.price)}
+                        disabled={p.status === 'Rented'}
                         className="btn btn-primary btn-sm flex-1"
                       >
-                        Book now
+                        {p.status === 'Rented' ? 'Currently rented' : 'Book now'}
                       </button>
                     </div>
                   </div>
                 </div>
               ))}
               </div>
+              {pagination.hasMore && (
+                <div className="mt-6 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="btn btn-secondary btn-sm px-6 flex items-center gap-2"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Loading more…
+                      </>
+                    ) : (
+                      `Load more (${properties.length} of ${pagination.total})`
+                    )}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

@@ -72,6 +72,10 @@ const propertySchema = new mongoose.Schema(
 );
 
 propertySchema.index({ geo: '2dsphere' });
+propertySchema.index({ owner: 1 });
+propertySchema.index({ price: 1 });
+propertySchema.index({ propertyType: 1 });
+propertySchema.index({ createdAt: -1 });
 
 const Property = mongoose.model('Property', propertySchema);
 module.exports = Property;

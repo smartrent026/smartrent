@@ -1,34 +1,45 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
-const User = require('./models/User'); // Adjust path if needed
-const bcrypt = require('bcryptjs');
+const User = require('./models/User');
+const { validateStrongPassword } = require('./utils/passwordValidator');
 
 async function createAdmin() {
   try {
+    const adminEmail = process.env.ADMIN_EMAIL || 'admin@smartrent.com';
+    const adminPassword = process.env.ADMIN_PASSWORD;
+
+    if (!adminPassword) {
+      console.error('Error: ADMIN_PASSWORD environment variable is required.');
+      process.exit(1);
+    }
+
+    const passwordCheck = validateStrongPassword(adminPassword);
+    if (!passwordCheck.valid) {
+      console.error(`Error: ${passwordCheck.message}`);
+      process.exit(1);
+    }
+
     await mongoose.connect(process.env.MONGO_URI);
-    
-    // Find or create admin
-    let admin = await User.findOne({ email: 'admin@smartrent.com' });
-    
+
+    let admin = await User.findOne({ email: adminEmail });
+
     if (admin) {
-      admin.password = 'admin123';
+      admin.password = adminPassword;
       admin.role = 'admin';
       admin.isVerified = true;
       await admin.save();
-      console.log('Admin updated successfully!');
+      console.log(`Admin (${adminEmail}) updated successfully!`);
     } else {
       admin = await User.create({
         name: 'Super Admin',
-        email: 'admin@smartrent.com',
-        password: 'admin123',
+        email: adminEmail,
+        password: adminPassword,
         role: 'admin',
         isVerified: true
       });
-      console.log('Admin created successfully!');
+      console.log(`Admin (${adminEmail}) created successfully!`);
     }
 
-    console.log('Email: admin@smartrent.com');
-    console.log('Password: admin123');
     process.exit();
   } catch (err) {
     console.error(err);

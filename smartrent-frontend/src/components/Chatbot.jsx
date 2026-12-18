@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageSquare, X, Send, Bot, Building, MapPin, ExternalLink, Mic, MicOff, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { API_BASE } from '../utils/apiConfig';
 
 const Chatbot = () => {
   const navigate = useNavigate();
@@ -32,8 +33,6 @@ const Chatbot = () => {
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
-
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -302,7 +301,7 @@ const Chatbot = () => {
   const isUrduText = /[\u0600-\u06FF]/.test(input);
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
+    <div className="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-50">
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
@@ -316,7 +315,7 @@ const Chatbot = () => {
 
       {isOpen && (
         <div
-          className="w-[360px] sm:w-[400px] h-[520px] rounded-2xl flex flex-col overflow-hidden border shadow-2xl"
+          className="w-[calc(100vw-2rem)] sm:w-[400px] h-[min(520px,calc(100dvh-2rem))] max-h-[calc(100vh-2rem)] rounded-2xl flex flex-col overflow-hidden border shadow-2xl"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)', boxShadow: '0 20px 48px rgba(0,0,0,0.3)' }}
         >
           {/* Header */}

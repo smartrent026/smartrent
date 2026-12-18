@@ -108,13 +108,17 @@ exports.predictRent = async (req, res, next) => {
 
     predictedRent = Math.round(predictedRent / 500) * 500;
 
-    const prediction = await RentPrediction.create({
-      location,
-      bedrooms: beds,
-      propertyType: propertyType || 'Apartment',
-      predictedRent,
-      confidenceScore
-    });
+    let predictionId = null;
+    if (req.user?._id) {
+      const prediction = await RentPrediction.create({
+        location,
+        bedrooms: beds,
+        propertyType: propertyType || 'Apartment',
+        predictedRent,
+        confidenceScore
+      });
+      predictionId = prediction._id;
+    }
 
     res.status(200).json({
       success: true,
@@ -124,7 +128,7 @@ exports.predictRent = async (req, res, next) => {
         propertyType,
         predictedRent,
         confidenceScore,
-        predictionId: prediction._id
+        ...(predictionId ? { predictionId } : {})
       }
     });
   } catch (error) {

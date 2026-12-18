@@ -2,9 +2,13 @@ const request = require('supertest');
 
 jest.mock('../models/User');
 jest.mock('../models/Property');
+jest.mock('../models/Booking');
+jest.mock('../models/SavedProperty');
 
 const User = require('../models/User');
 const Property = require('../models/Property');
+const Booking = require('../models/Booking');
+const SavedProperty = require('../models/SavedProperty');
 const { app } = require('../app');
 const { generateToken } = require('./helpers/authHelper');
 const mockQuery = require('./helpers/mockQuery');
@@ -69,9 +73,11 @@ describe('Property Module (TC-06 to TC-10)', () => {
   });
 
   // TC-08: Landlord deletes a property listing
-  test('TC-08: owner can delete their own property', async () => {
+  test('TC-08: owner can delete their own property and cascade-cleans bookings and saved entries', async () => {
     Property.findById.mockResolvedValue({ _id: 'p1', owner: OWNER_ID });
     Property.findByIdAndDelete.mockResolvedValue({ _id: 'p1' });
+    Booking.deleteMany.mockResolvedValue({ deletedCount: 1 });
+    SavedProperty.deleteMany.mockResolvedValue({ deletedCount: 2 });
 
     const token = generateToken(OWNER_ID, 'owner');
     const res = await request(app)
@@ -81,6 +87,31 @@ describe('Property Module (TC-06 to TC-10)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.success).toBe(true);
     expect(Property.findByIdAndDelete).toHaveBeenCalledWith('p1');
+    expect(Booking.deleteMany).toHaveBeenCalledWith({ property: 'p1' });
+    expect(SavedProperty.deleteMany).toHaveBeenCalledWith({ property: 'p1' });
+  });
+
+  test('SEC-07: createProperty strips disallowed fields like viewsCount and bookingsCount', async () => {
+    Property.create.mockImplementation(async (payload) => ({ _id: 'p2', ...payload }));
+
+    const token = generateToken(OWNER_ID, 'owner');
+    const res = await request(app)
+      .post('/api/properties')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Clean Flat',
+        description: 'Bright',
+        price: 55000,
+        location: 'Gulberg, Lahore',
+        bedrooms: 2,
+        viewsCount: 99999,
+        bookingsCount: 500
+      });
+
+    expect(res.statusCode).toBe(201);
+    const createdArg = Property.create.mock.calls[0][0];
+    expect(createdArg.viewsCount).toBeUndefined();
+    expect(createdArg.bookingsCount).toBeUndefined();
   });
 
   // TC-09: Tenant searches properties using valid filters

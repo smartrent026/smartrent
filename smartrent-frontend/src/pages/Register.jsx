@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Mail, Lock, User, Eye, EyeOff, KeyRound, ArrowLeft, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { setStoredAuth } from '../utils/authStorage';
 import { MAX_PASSWORD_BYTES, validateStrongPassword } from '../utils/passwordPolicy';
+import { API_BASE } from '../utils/apiConfig';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -21,8 +22,6 @@ const Register = () => {
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resending, setResending] = useState(false);
-
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
   // Cooldown countdown effect
   useEffect(() => {
@@ -175,7 +174,7 @@ const Register = () => {
         )}
 
         {successMsg && (
-          <div className="p-3 rounded-xl text-xs font-medium text-center flex items-center justify-center gap-1.5" style={{ background: '#ecfdf5', color: '#047857' }}>
+          <div className="p-3 rounded-xl text-xs font-medium text-center flex items-center justify-center gap-1.5" style={{ background: 'var(--success-soft)', color: 'var(--success)' }}>
             <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
             <span>{successMsg}</span>
           </div>

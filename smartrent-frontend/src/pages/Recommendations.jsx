@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles, MapPin, Bed, Bath, CheckCircle, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { getStoredToken } from '../utils/authStorage';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
+import { showToast } from '../utils/toast';
 
 const Recommendations = () => {
   const [recommendations, setRecommendations] = useState([]);
@@ -38,7 +37,7 @@ const Recommendations = () => {
   const handleBook = async (propertyId, price) => {
     const token = getStoredToken();
     if (!token) {
-      alert('Please log in as a renter to book properties');
+      showToast('Please log in as a renter to book properties', 'error');
       return;
     }
 
@@ -58,12 +57,12 @@ const Recommendations = () => {
       });
       const data = await res.json();
       if (data.success) {
-        alert('Booking request submitted successfully!');
+        showToast('Booking request submitted successfully!', 'success');
       } else {
-        alert(data.message || 'Failed to submit booking');
+        showToast(data.message || 'Failed to submit booking', 'error');
       }
     } catch (err) {
-      alert('Error booking property');
+      showToast('Error booking property', 'error');
     }
   };
 
@@ -115,6 +114,11 @@ const Recommendations = () => {
                   ) : (
                     <span>{prop.propertyType} image</span>
                   )}
+                  {prop.status === 'Rented' && (
+                    <span className="badge badge-danger absolute bottom-2.5 left-2.5 z-10 shadow-sm">
+                      Rented
+                    </span>
+                  )}
                 </div>
 
                 <div className="p-5 space-y-3">
@@ -149,8 +153,12 @@ const Recommendations = () => {
               </div>
 
               <div className="p-5 pt-0">
-                <button onClick={() => handleBook(prop._id, prop.price)} className="btn btn-primary btn-block">
-                  Book recommended property
+                <button
+                  onClick={() => handleBook(prop._id, prop.price)}
+                  disabled={prop.status === 'Rented'}
+                  className="btn btn-primary btn-block"
+                >
+                  {prop.status === 'Rented' ? 'Currently rented' : 'Book recommended property'}
                 </button>
               </div>
             </div>

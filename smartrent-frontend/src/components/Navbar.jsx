@@ -3,7 +3,8 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Sparkles, Bookmark, Calendar, MessageSquare, LogOut, PlusSquare, LayoutDashboard, Menu, X } from 'lucide-react';
 import NotificationCenter from './NotificationCenter';
 import ThemeToggle from './ThemeToggle';
-import { getStoredToken, getStoredUser, clearStoredAuth } from '../utils/authStorage';
+import { getStoredUser, clearStoredAuth } from '../utils/authStorage';
+import { getStoredToken } from '../utils/apiConfig';
 
 const Navbar = () => {
   const navigate = useNavigate();

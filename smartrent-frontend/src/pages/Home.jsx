@@ -3,8 +3,7 @@ import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Search, MapPin, Bed, Bath, Sparkles, TrendingUp, ArrowUpRight, Map as MapIcon, Minimize2, Maximize2 } from 'lucide-react';
 import BookmarkButton from '../components/BookmarkButton';
 import PropertiesRadiusMap from '../components/PropertiesRadiusMap';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { API_BASE, getStoredToken } from '../utils/apiConfig';
 
 const PropertyCard = ({ prop, isSaved, onToggle }) => (
   <Link to={`/properties/${prop._id}`} className="tag-card group flex flex-col">
@@ -13,11 +12,17 @@ const PropertyCard = ({ prop, isSaved, onToggle }) => (
       <img
         src={prop.images?.[0] || 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=60'}
         alt={prop.title}
+        loading="lazy"
         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
       />
       {prop.matchPercentage !== undefined && (
         <span className="absolute top-3 left-3 badge badge-brand">
           <Sparkles className="w-3 h-3" /> {prop.matchPercentage}% match
+        </span>
+      )}
+      {prop.status === 'Rented' && (
+        <span className="badge badge-danger absolute bottom-2.5 left-2.5 z-10 shadow-sm">
+          Rented
         </span>
       )}
       <BookmarkButton
@@ -77,7 +82,7 @@ const Home = () => {
   const [mapMinimized, setMapMinimized] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     if (!token) return;
     fetch(`${API_BASE}/saved-properties/ids?_t=${Date.now()}`, {
       cache: 'no-store',
@@ -98,7 +103,7 @@ const Home = () => {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
     fetch(`${API_BASE}/recommendations?_t=${Date.now()}`, {
@@ -121,7 +126,7 @@ const Home = () => {
 
   useEffect(() => {
     setLoadingProps(true);
-    fetch(`${API_BASE}/properties?_t=${Date.now()}`, { cache: 'no-store' })
+    fetch(`${API_BASE}/properties?limit=500&_t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -131,6 +136,40 @@ const Home = () => {
       .catch((err) => console.error('Failed to load map properties:', err))
       .finally(() => setLoadingProps(false));
   }, [location.key]);
+
+  const marketPulse = useMemo(() => {
+    const active = mapProperties.filter((p) => p.status !== 'Rented' && Number(p.price) > 0);
+    const count = active.length;
+    if (count === 0) {
+      return { avgRent: 0, count: 0, areaBars: [] };
+    }
+    const avgRent = Math.round(
+      active.reduce((sum, p) => sum + Number(p.price), 0) / count
+    );
+    const areaBuckets = new Map();
+    for (const p of active) {
+      const shortArea = (p.location || '').split(',')[0].split('-')[0].trim();
+      if (!shortArea) continue;
+      const entry = areaBuckets.get(shortArea) || { sum: 0, count: 0 };
+      entry.sum += Number(p.price);
+      entry.count += 1;
+      areaBuckets.set(shortArea, entry);
+    }
+    const topAreas = Array.from(areaBuckets.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 6)
+      .map(([name, stats]) => ({
+        name,
+        avg: Math.round(stats.sum / stats.count),
+        count: stats.count
+      }));
+    const maxAvg = Math.max(...topAreas.map((a) => a.avg), 1);
+    const areaBars = topAreas.map((a) => ({
+      ...a,
+      pct: Math.max(20, Math.round((a.avg / maxAvg) * 100))
+    }));
+    return { avgRent, count, areaBars };
+  }, [mapProperties]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -296,27 +335,45 @@ const Home = () => {
             </div>
           </div>
 
-          {/* AI rent predictor widget */}
+          {/* Live Market Pulse widget */}
           <div className="surface p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4" style={{ color: 'var(--accent)' }} />
                 <span className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>Market pulse</span>
               </div>
-              <span className="badge badge-success">+4.2% 6mo</span>
+              <span className="badge badge-success">{marketPulse.count} active</span>
             </div>
-            <p className="text-3xl font-bold mb-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>PKR 65,000<span className="text-sm font-medium" style={{ color: 'var(--ink-soft)' }}>/mo avg</span></p>
-            <p className="text-xs mb-5" style={{ color: 'var(--ink-faint)' }}>Average asking rent across active listings this month.</p>
+            <p className="text-3xl font-bold mb-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+              {marketPulse.avgRent > 0 ? `PKR ${marketPulse.avgRent.toLocaleString()}` : 'Loading…'}
+              {marketPulse.avgRent > 0 && (
+                <span className="text-sm font-medium" style={{ color: 'var(--ink-soft)' }}>/mo avg</span>
+              )}
+            </p>
+            <p className="text-xs mb-5" style={{ color: 'var(--ink-faint)' }}>
+              Average asking rent across {marketPulse.count || 'active'} verified listings right now.
+            </p>
             <div className="flex items-end gap-1.5 h-20">
-              {[30, 40, 45, 55, 65, 85].map((h, i) => (
+              {(marketPulse.areaBars.length > 0
+                ? marketPulse.areaBars
+                : [{ name: 'Loading', pct: 40, avg: 0 }]
+              ).map((bar, i, arr) => (
                 <div
-                  key={i}
-                  className="flex-1 rounded-t"
-                  style={{ height: `${h}%`, background: i === 5 ? 'var(--brand)' : 'var(--surface-tint-strong)' }}
+                  key={bar.name}
+                  title={`${bar.name}: PKR ${bar.avg.toLocaleString()}/mo avg`}
+                  className="flex-1 rounded-t transition-all"
+                  style={{
+                    height: `${bar.pct}%`,
+                    background: i === arr.length - 1 ? 'var(--brand)' : 'var(--surface-tint-strong)'
+                  }}
                 />
               ))}
             </div>
-            <p className="text-[11px] mt-3" style={{ color: 'var(--ink-faint)' }}>Last six months, citywide median</p>
+            <p className="text-[11px] mt-3 truncate" style={{ color: 'var(--ink-faint)' }}>
+              {marketPulse.areaBars.length > 0
+                ? `Top areas: ${marketPulse.areaBars.map((a) => a.name).join(' · ')}`
+                : 'Computing live neighborhood averages…'}
+            </p>
           </div>
         </div>
       </section>

@@ -16,5 +16,7 @@ const savedPropertySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+savedPropertySchema.index({ tenant: 1, property: 1 }, { unique: true });
+
 const SavedProperty = mongoose.model('SavedProperty', savedPropertySchema);
 module.exports = SavedProperty;

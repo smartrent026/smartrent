@@ -8,7 +8,7 @@ exports.getSavedProperties = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .populate({
         path: 'property',
-        populate: { path: 'owner', select: 'name email' }
+        populate: { path: 'owner', select: 'name' }
       });
 
     // Filter out entries where property may have been deleted
