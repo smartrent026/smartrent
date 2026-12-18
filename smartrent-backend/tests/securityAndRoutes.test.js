@@ -33,7 +33,7 @@ describe('Security Middleware, Routes, and Error Handling', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.body.data.predictedRent).toBeGreaterThan(0);
+    expect(res.body.data.fallback).toBe(true);
     expect(RentPrediction.create).not.toHaveBeenCalled();
   });
 

@@ -1,137 +1,185 @@
 const mongoose = require('mongoose');
 const RentPrediction = require('../models/RentPrediction');
 const Property = require('../models/Property');
+const { predictFromListings } = require('../services/rentPredictionService');
+const { recordAiMetric } = require('../utils/aiLogger');
 
-function computeMedian(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 !== 0
-    ? sorted[mid]
-    : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
-}
+const ALLOWED_TYPES = ['Apartment', 'Villa', 'House', 'Studio', 'Upper Portion', 'Lower Portion'];
 
 function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Market-Calibrated ML Estimation for Fair Rent
-exports.predictRent = async (req, res, next) => {
-  try {
-    const { location, bedrooms, bathrooms, propertyType, sqft } = req.body;
+function sanitizeText(raw, maxLen = 120) {
+  if (raw === undefined || raw === null) return '';
+  return String(raw).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
 
-    if (!location || !bedrooms) {
+/**
+ * Explainable Rent Prediction backed by real MongoDB listings.
+ * Method: tiered median rent (area + type + bedrooms) with IQR outlier removal
+ * and optional OLS regression adjustment for size.
+ */
+exports.predictRent = async (req, res, next) => {
+  const startedAt = Date.now();
+  try {
+    // Allowlist inputs only
+    const {
+      location,
+      bedrooms,
+      bathrooms,
+      propertyType,
+      sqft,
+      amenities,
+      furnished,
+      askingPrice
+    } = req.body || {};
+
+    const cleanLocation = sanitizeText(location, 120);
+    if (!cleanLocation || bedrooms === undefined || bedrooms === null || bedrooms === '') {
+      recordAiMetric({
+        feature: 'rentPrediction',
+        ok: false,
+        durationMs: Date.now() - startedAt,
+        errorType: 'validation_error'
+      });
       res.status(400);
       throw new Error('Location and bedrooms are required');
     }
 
-    const beds = Math.max(1, Number(bedrooms) || 1);
-    const baths = bathrooms ? Math.max(1, Number(bathrooms)) : null;
-    const areaSqft = sqft ? Math.max(100, Number(sqft)) : null;
-    const areaToken = String(location).split(',')[0].trim();
+    const beds = Number(bedrooms);
+    if (!Number.isInteger(beds) || beds < 1 || beds > 20) {
+      recordAiMetric({
+        feature: 'rentPrediction',
+        ok: false,
+        durationMs: Date.now() - startedAt,
+        errorType: 'validation_error'
+      });
+      res.status(400);
+      throw new Error('Bedrooms must be an integer between 1 and 20');
+    }
 
-    let comparables = [];
+    let cleanType = 'Apartment';
+    if (propertyType !== undefined && propertyType !== null && propertyType !== '') {
+      const candidateType = sanitizeText(propertyType, 40);
+      if (!ALLOWED_TYPES.includes(candidateType)) {
+        recordAiMetric({
+          feature: 'rentPrediction',
+          ok: false,
+          durationMs: Date.now() - startedAt,
+          errorType: 'validation_error'
+        });
+        res.status(400);
+        throw new Error('Invalid property type');
+      }
+      cleanType = candidateType;
+    }
+
+    const baths = bathrooms !== undefined && bathrooms !== null && bathrooms !== ''
+      ? Math.max(1, Math.min(20, Math.round(Number(bathrooms) || beds)))
+      : null;
+    const areaSqft = sqft !== undefined && sqft !== null && sqft !== ''
+      ? Math.max(100, Math.min(50000, Number(sqft) || 0))
+      : null;
+    const cleanAskingPrice = askingPrice !== undefined && askingPrice !== null && askingPrice !== ''
+      ? Number(askingPrice)
+      : null;
+    const cleanAmenities = Array.isArray(amenities)
+      ? amenities.map((a) => sanitizeText(a, 40)).filter(Boolean).slice(0, 15)
+      : [];
+
+    const input = {
+      location: cleanLocation,
+      bedrooms: beds,
+      bathrooms: baths,
+      propertyType: cleanType,
+      sqft: areaSqft,
+      amenities: cleanAmenities,
+      furnished: furnished === true,
+      askingPrice: cleanAskingPrice
+    };
+
+    const areaToken = cleanLocation.split(',')[0].trim();
+    let listings = [];
+
     if (mongoose.connection.readyState === 1) {
-      // Tier 1: matching area + bedrooms (+ propertyType if provided)
+      const baseFilter = { status: { $ne: 'Rented' }, isHidden: { $ne: true } };
+      const projection = 'price location propertyType bedrooms bathrooms amenities status isHidden';
+
       if (areaToken) {
-        const q1 = {
+        listings = await Property.find({
+          ...baseFilter,
           bedrooms: beds,
           location: { $regex: escapeRegex(areaToken), $options: 'i' }
-        };
-        if (propertyType) q1.propertyType = propertyType;
-        comparables = await Property.find(q1).select('price').limit(50).lean();
-      }
-
-      // Tier 2: matching bedrooms + propertyType
-      if (comparables.length < 3 && propertyType) {
-        comparables = await Property.find({ bedrooms: beds, propertyType })
-          .select('price')
-          .limit(80)
+        })
+          .select(projection)
+          .limit(100)
           .lean();
       }
 
-      // Tier 3: matching bedrooms
-      if (comparables.length < 3) {
-        comparables = await Property.find({ bedrooms: beds })
-          .select('price')
-          .limit(80)
+      if (listings.length < 10) {
+        const broader = await Property.find({ ...baseFilter, bedrooms: beds })
+          .select(projection)
+          .limit(150)
           .lean();
+        const seen = new Set(listings.map((l) => String(l._id)));
+        for (const item of broader) {
+          if (!seen.has(String(item._id))) {
+            listings.push(item);
+            seen.add(String(item._id));
+          }
+        }
       }
     }
 
-    let predictedRent;
-    let confidenceScore = 0.88;
-
-    if (comparables.length >= 3) {
-      const prices = comparables
-        .map((c) => Number(c.price))
-        .filter((p) => Number.isFinite(p) && p > 0);
-      predictedRent = computeMedian(prices);
-      confidenceScore = comparables.length >= 10 ? 0.91 : 0.84;
-
-      // Gentle bounded adjustment if bathrooms/sqft explicitly provided
-      if (baths && baths > beds + 1) {
-        predictedRent = Math.round(predictedRent * 1.05);
-      }
-      if (areaSqft && areaSqft > 2000) {
-        predictedRent = Math.round(predictedRent * 1.08);
-      } else if (areaSqft && areaSqft < 600) {
-        predictedRent = Math.round(predictedRent * 0.92);
-      }
-    } else {
-      // Calibrated fallback when no comparables exist
-      const locLower = location.toLowerCase();
-      const baseRate =
-        locLower.includes('lahore') ||
-        locLower.includes('karachi') ||
-        locLower.includes('islamabad')
-          ? 24000
-          : 18000;
-
-      const typeMultiplier =
-        {
-          Apartment: 1.0,
-          Studio: 0.75,
-          'Upper Portion': 0.9,
-          'Lower Portion': 1.0,
-          House: 1.25,
-          Villa: 1.6
-        }[propertyType] || 1.0;
-
-      const bedFactor = beds * 11000;
-      const bathFactor = (baths || beds) * 3000;
-      const areaFactor = areaSqft ? areaSqft * 8 : 0;
-
-      predictedRent = Math.round((baseRate + bedFactor + bathFactor + areaFactor) * typeMultiplier);
-      confidenceScore = 0.88;
-    }
-
-    predictedRent = Math.round(predictedRent / 500) * 500;
+    const result = predictFromListings(input, listings);
 
     let predictionId = null;
-    if (req.user?._id) {
+    if (req.user?._id && result.estimate !== null) {
       const prediction = await RentPrediction.create({
-        location,
+        location: cleanLocation,
         bedrooms: beds,
-        propertyType: propertyType || 'Apartment',
-        predictedRent,
-        confidenceScore
+        propertyType: cleanType,
+        predictedRent: result.estimate,
+        confidenceScore: result.confidence
       });
       predictionId = prediction._id;
     }
 
+    recordAiMetric({
+      feature: 'rentPrediction',
+      ok: true,
+      durationMs: Date.now() - startedAt
+    });
+
     res.status(200).json({
       success: true,
       data: {
-        location,
+        location: cleanLocation,
         bedrooms: beds,
-        propertyType,
-        predictedRent,
-        confidenceScore,
+        propertyType: cleanType,
+        // Backward-compatible fields
+        predictedRent: result.estimate,
+        confidenceScore: result.confidence,
+        // Explainable prediction fields
+        estimate: result.estimate,
+        low: result.low,
+        high: result.high,
+        confidence: result.confidence,
+        comparables: result.comparables,
+        verdict: result.verdict,
+        fallback: result.fallback,
+        message: result.message,
         ...(predictionId ? { predictionId } : {})
       }
     });
   } catch (error) {
+    recordAiMetric({
+      feature: 'rentPrediction',
+      ok: false,
+      durationMs: Date.now() - startedAt,
+      errorType: error.name || 'server_error'
+    });
     next(error);
   }
 };

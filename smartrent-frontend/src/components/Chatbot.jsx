@@ -44,6 +44,12 @@ const Chatbot = () => {
     }
   }, [messages, isOpen, loading]);
 
+  useEffect(() => {
+    const handleOpenRequest = () => setIsOpen(true);
+    window.addEventListener('smartrent:open-chatbot', handleOpenRequest);
+    return () => window.removeEventListener('smartrent:open-chatbot', handleOpenRequest);
+  }, []);
+
   // Cleanup microphone, AudioContext, and timers on unmount
   useEffect(() => {
     return () => {
